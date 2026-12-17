@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="es" id="html-root">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manual de uso - Athena Bot</title>
+    <meta name="description" content="Manual de uso de Athena Bot: primeros pasos, avisos automáticos, comandos con ejemplos y preguntas frecuentes.">
+    <link rel="icon" type="image/png" href="assets/athena-512.png">
+    <style>
+        :root {
+            --cyan: #22d3ee; --purple: #c084fc; --amber: #f99e1a;
+            --text: #eef2ff; --muted: #b9c4e8; --border: rgba(140,150,220,.3);
+            --card: rgba(255,255,255,.045);
+        }
+        * { box-sizing: border-box; }
+        html { scroll-behavior: smooth; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background:
+                radial-gradient(900px 500px at 15% -5%, rgba(124,58,237,.35), transparent 60%),
+                radial-gradient(900px 500px at 85% 0%, rgba(6,182,212,.28), transparent 60%),
+                linear-gradient(170deg, #1d0b3d 0%, #0a1030 55%, #06202b 100%);
+            background-attachment: fixed;
+            color: var(--text); margin: 0; padding: 0; line-height: 1.65;
+        }
+        .top-bar { display: flex; justify-content: space-between; align-items: center; padding: 1.2rem 2rem; max-width: 900px; margin: 0 auto; }
+        .back-link {
+            display: inline-flex; align-items: center; height: 36px; padding: 0 1rem;
+            color: var(--text); background: var(--card); border: 1px solid var(--border);
+            border-radius: 30px; text-decoration: none; font-size: .9rem; font-weight: 600;
+            transition: border-color .2s, color .2s, transform .2s;
+        }
+        .back-link:hover { color: var(--cyan); border-color: var(--cyan); transform: translateX(-2px); }
+        .lang-switch {
+            position: relative; display: flex; align-items: center;
+            background: rgba(255,255,255,.06); border: 1px solid var(--border);
+            border-radius: 30px; width: 90px; height: 36px; cursor: pointer;
+            user-select: none; padding: 0 4px; box-shadow: 0 0 18px rgba(124,58,237,.35);
+        }
+        .lang-option { flex: 1; text-align: center; font-weight: bold; font-size: .85rem; z-index: 2; color: var(--muted); transition: color .2s; }
+        .lang-switch.en .lang-option[data-lang-opt="en"],
+        .lang-switch.es .lang-option[data-lang-opt="es"] { color: #0a0a1f; }
+        .lang-slider {
+            position: absolute; top: 3px; left: 3px; width: 41px; height: 28px;
+            background: linear-gradient(90deg, var(--cyan), var(--purple));
+            border-radius: 20px; transition: transform .3s cubic-bezier(.4,0,.2,1); z-index: 1;
+        }
+        .lang-switch.en .lang-slider { transform: translateX(41px); }
+
+        .container { max-width: 900px; margin: 0 auto; padding: 1rem 1.5rem 4rem; }
+        .head { text-align: center; padding: 1.5rem 0 .5rem; }
+        .logo {
+            width: 92px; height: 92px; border-radius: 50%; object-fit: cover;
+            border: 2px solid var(--cyan);
+            box-shadow: 0 0 26px rgba(34,211,238,.55), 0 0 48px rgba(168,85,247,.45);
+        }
+        h1 {
+            font-size: clamp(2rem, 6vw, 2.8rem); margin: .8rem 0 .3rem;
+            font-style: italic; text-transform: uppercase; letter-spacing: .02em;
+            background: linear-gradient(90deg, var(--cyan), var(--purple), var(--amber));
+            -webkit-background-clip: text; background-clip: text; color: transparent;
+        }
+        .intro { color: var(--muted); max-width: 640px; margin: 0 auto; }
+        nav.toc {
+            display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center; margin: 1.8rem 0 .5rem;
+        }
+        nav.toc a {
+            color: #d8b4fe; text-decoration: none; font-size: .88rem; font-weight: 600;
+            border: 1px solid rgba(192,132,252,.45); background: rgba(192,132,252,.12);
+            padding: .35rem .95rem; border-radius: 20px; transition: all .2s;
+        }
+        nav.toc a:hover { background: rgba(192,132,252,.3); color: #fff; }
+
+        section {
+            background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+            padding: 1.6rem 1.8rem; margin-top: 1.6rem; backdrop-filter: blur(6px);
+        }
+        section:nth-of-type(4n+1) { border-top: 3px solid var(--cyan); }
+        section:nth-of-type(4n+2) { border-top: 3px solid var(--purple); }
+        section:nth-of-type(4n+3) { border-top: 3px solid var(--amber); }
+        section:nth-of-type(4n+4) { border-top: 3px solid #5865F2; }
+        h2 { margin-top: 0; font-size: 1.45rem; font-style: italic; text-transform: uppercase; letter-spacing: .02em; }
+        section:nth-of-type(4n+1) h2 { color: var(--cyan); }
+        section:nth-of-type(4n+2) h2 { color: var(--purple); }
+        section:nth-of-type(4n+3) h2 { color: var(--amber); }
+        section:nth-of-type(4n+4) h2 { color: #93a5ff; }
+        h3 { color: var(--text); margin: 1.3rem 0 .4rem; font-size: 1.05rem; }
+        p, li { color: var(--muted); }
+        strong { color: var(--text); }
+        code {
+            background: rgba(0,0,0,.45); padding: .15rem .5rem; border-radius: 6px;
+            font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+            color: #7dd3fc; font-size: .92em; border: 1px solid rgba(34,211,238,.35);
+            white-space: nowrap;
+        }
+        .example {
+            background: rgba(0,0,0,.4); border-left: 4px solid var(--amber);
+            border-radius: 8px; padding: .9rem 1.1rem; margin: .8rem 0;
+        }
+        .example code { border: none; background: transparent; padding: 0; color: #fcd9a0; font-size: .98rem; }
+        .example p { margin: .35rem 0 0; font-size: .94rem; }
+        ol, ul { padding-left: 1.3rem; }
+        li { margin-bottom: .45rem; }
+        .note {
+            border: 1px solid rgba(249,158,26,.45); background: rgba(249,158,26,.1);
+            border-radius: 10px; padding: .9rem 1.1rem; margin-top: 1rem;
+        }
+        .note p { margin: 0; }
+        footer {
+            text-align: center; padding: 3rem 1rem; color: var(--muted); font-size: .95rem;
+            border-top: 1px solid var(--border); background: rgba(0,0,0,.35);
+        }
+        footer a { color: var(--cyan); text-decoration: none; margin: 0 .75rem; }
+        footer a:hover { color: var(--purple); text-decoration: underline; }
+        @media (max-width: 560px) { code { white-space: normal; word-break: break-word; } }
+    </style>
+</head>
+<body>
+
+    <div class="top-bar">
+        <a href="index.html" class="back-link" data-i18n="back">← Volver al inicio</a>
+        <div class="lang-switch es" id="lang-switch" onclick="toggleLang()" title="Cambiar idioma / Switch language">
+            <div class="lang-slider"></div>
+            <span class="lang-option" data-lang-opt="es">ES</span>
+            <span class="lang-option" data-lang-opt="en">EN</span>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="head">
+            <img src="assets/athena-512.png" alt="Athena Bot" class="logo" onerror="this.style.display='none'">
+            <h1 data-i18n="title">Manual de uso</h1>
+            <p class="intro" data-i18n="intro">Todo lo que Athena puede hacer en tu servidor de Discord, paso a paso y con ejemplos. No necesitas saber nada técnico: solo escribir comandos con <code>/</code>.</p>
+        </div>
+
+        <nav class="toc">
+            <a href="#primeros-pasos" data-i18n="toc1">Primeros pasos</a>
+            <a href="#avisos" data-i18n="toc2">Avisos automáticos</a>
+            <a href="#comandos" data-i18n="toc3">Comandos con ejemplos</a>
+            <a href="#perfil" data-i18n="toc4">Tu perfil</a>
+            <a href="#faq" data-i18n="toc5">Preguntas frecuentes</a>
+        </nav>
+
+        <section id="primeros-pasos">
+            <h2 data-i18n="s1-title">1. Primeros pasos</h2>
+            <ol>
+                <li data-i18n="s1-1"><strong>Invita a Athena</strong> a tu servidor con el botón «Invitar a Discord» de la página principal. Necesitas permiso de administrador en ese servidor.</li>
+                <li data-i18n="s1-2"><strong>Elige el idioma.</strong> Athena responde en español o en inglés según tu servidor, incluidas las notas de parche y las noticias oficiales de Blizzard.</li>
+            </ol>
+            <div class="example">
+                <code>/idioma seleccion:Español</code>
+                <p data-i18n="s1-ex">Deja todo el bot en español latino. Con <code>English</code> queda en inglés.</p>
+            </div>
+            <p data-i18n="s1-3">Prueba que funciona escribiendo <code>/parche</code> en cualquier canal: Athena responde con la última nota de parche de Overwatch.</p>
+        </section>
+
+        <section id="avisos">
+            <h2 data-i18n="s2-title">2. Avisos automáticos</h2>
+            <p data-i18n="s2-intro">Athena vigila Overwatch por ti y publica en el canal que elijas cuando sale un <strong>parche nuevo</strong>, cambia la <strong>tienda</strong> o hay <strong>noticias de temporada</strong>. Solo un administrador del servidor puede configurarlo, con <code>/configurar</code>:</p>
+            <div class="example">
+                <code>/configurar canal:#anuncios</code>
+                <p data-i18n="s2-ex1">Todos los avisos llegan a #anuncios, en el idioma de tu servidor.</p>
+            </div>
+            <div class="example">
+                <code>/configurar canal:#anuncios rol:@Overwatch tienda:No</code>
+                <p data-i18n="s2-ex2">Menciona al rol @Overwatch en cada aviso y deja de avisar de la tienda. Las categorías son <code>parches</code>, <code>tienda</code> y <code>noticias</code>, cada una Sí/No.</p>
+            </div>
+            <div class="example">
+                <code>/configurar</code>
+                <p data-i18n="s2-ex3">Sin opciones, muestra la configuración actual de tu servidor. Solo tú ves la respuesta.</p>
+            </div>
+            <div class="note"><p data-i18n="s2-note">Athena nunca menciona a <strong>@everyone</strong>: solo al rol que tú configures, si configuras uno. Y cada aviso se envía una sola vez, aunque el bot se reinicie.</p></div>
+        </section>
+
+        <section id="comandos">
+            <h2 data-i18n="s3-title">3. Comandos con ejemplos</h2>
+
+            <h3 data-i18n="s3-h1">📰 Parches, tienda y héroes</h3>
+            <div class="example"><code>/parche</code><p data-i18n="s3-patch">La última nota de parche oficial, resumida y en tu idioma, con enlace a Blizzard.</p></div>
+            <div class="example"><code>/cambios heroe:Ana</code><p data-i18n="s3-changes">Qué cambió de Ana en el parche más reciente que la menciona, agrupado por modo (5 vs 5, 6 vs 6, Estadio).</p></div>
+            <div class="example"><code>/tienda</code><p data-i18n="s3-shop">La tienda semanal actual con imágenes y precios.</p></div>
+            <div class="example"><code>/heroe heroe:Kiriko</code><p data-i18n="s3-hero">Ficha completa: rol, vida, origen, habilidades y perks.</p></div>
+            <div class="example"><code>/lore heroe:Sigma</code><p data-i18n="s3-lore">La historia y biografía del héroe.</p></div>
+            <div class="example"><code>/random rol:Apoyo</code><p data-i18n="s3-random">Un héroe al azar, opcionalmente filtrado por rol. Ideal para desempatar qué jugar.</p></div>
+
+            <h3 data-i18n="s3-h2">🎮 Mapas, modos y estrategia</h3>
+            <div class="example"><code>/mapa mapa:Ilios</code><p data-i18n="s3-map">Información del mapa, su ubicación y modos.</p></div>
+            <div class="example"><code>/modo modo:Escolta</code><p data-i18n="s3-mode">Explicación del modo y sus mapas compatibles.</p></div>
+            <div class="example"><code>/comp</code><p data-i18n="s3-comp">Sugiere una composición equilibrada: 1 tanque, 2 daño, 2 apoyo.</p></div>
+            <div class="example"><code>/meta</code><p data-i18n="s3-meta">Los héroes más elegidos, con más victorias y más baneados en competitivo.</p></div>
+            <div class="example"><code>/trivia</code><p data-i18n="s3-trivia">Pregunta de opción múltiple sobre héroes, para jugar en el canal.</p></div>
+        </section>
+
+        <section id="perfil">
+            <h2 data-i18n="s4-title">4. Tu perfil</h2>
+            <p data-i18n="s4-intro">Vincula tu BattleTag una vez y Athena lo recuerda para ti. Tu perfil de Overwatch debe ser <strong>público</strong> (en el juego: Opciones → Social → Visibilidad del perfil de carrera).</p>
+            <div class="example">
+                <code>/vincular jugador:TuNombre#1234</code>
+                <p data-i18n="s4-ex1">Athena verifica que el perfil exista y sea público antes de guardarlo. Solo tú ves la confirmación.</p>
+            </div>
+            <div class="example">
+                <code>/perfil</code>
+                <p data-i18n="s4-ex2">Tu perfil competitivo sin escribir nada: rangos por rol, KDA, victorias y héroes más usados. Con <code>/rangos</code> ves solo los rangos.</p>
+            </div>
+            <div class="example">
+                <code>/comparar jugador:Amigo#5678</code>
+                <p data-i18n="s4-ex3">Te compara contra tu amigo: mejor rango, partidas, % de victorias, KDA, tiempo jugado y héroe más usado. Con <code>contra:</code> comparas a dos personas cualesquiera.</p>
+            </div>
+            <div class="example">
+                <code>/perfil jugador:Alguien#9999</code>
+                <p data-i18n="s4-ex4">También puedes consultar el perfil público de cualquier jugador sin vincular nada.</p>
+            </div>
+            <div class="note"><p data-i18n="s4-note">¿Ya no quieres tu BattleTag guardado? <code>/vincular quitar:Sí</code> lo elimina al instante.</p></div>
+        </section>
+
+        <section id="faq">
+            <h2 data-i18n="s5-title">5. Preguntas frecuentes</h2>
+
+            <h3 data-i18n="s5-q1">Athena dice que mi perfil es privado o no existe</h3>
+            <p data-i18n="s5-a1">Revisa dos cosas: que el BattleTag esté escrito exacto, con su número (ej. <code>TuNombre#1234</code>), y que tu perfil de carrera sea público en las opciones del juego. Los cambios de visibilidad pueden tardar un rato en reflejarse.</p>
+
+            <h3 data-i18n="s5-q2">No llegan los avisos automáticos</h3>
+            <p data-i18n="s5-a2">Un administrador debe configurar el canal con <code>/configurar canal:#tu-canal</code> y Athena necesita permiso para ver y escribir en ese canal. Recuerda que solo avisa cuando hay algo nuevo: parche, tienda o noticia de temporada.</p>
+
+            <h3 data-i18n="s5-q3">¿En qué idioma salen las notas de parche?</h3>
+            <p data-i18n="s5-a3">En el idioma de tu servidor, directo desde la página oficial de Blizzard: español latino o inglés. Se cambia con <code>/idioma</code>.</p>
+
+            <h3 data-i18n="s5-q4">¿Athena guarda mis datos?</h3>
+            <p data-i18n="s5-a4">Solo lo mínimo para funcionar: la configuración de tu servidor y el BattleTag que tú vincules voluntariamente. Está detallado en la <a href="privacy.html" style="color:var(--cyan)">política de privacidad</a>.</p>
+
+            <h3 data-i18n="s5-q5">Encontré un error o quiero proponer algo</h3>
+            <p data-i18n="s5-a5">Athena es código abierto: abre una incidencia en el <a href="https://github.com/Soofiaa/athena-bot" target="_blank" rel="noopener" style="color:var(--cyan)">repositorio de GitHub</a>.</p>
+        </section>
+    </div>
+
+<footer>
+    <p data-i18n="footer-disclaimer">Athena Bot no está afiliado ni respaldado por Blizzard Entertainment.</p>
+    <p>
+        <a href="index.html" data-i18n="footer-home">Inicio</a> •
+        <a href="terms.html" data-i18n="footer-terms">Condiciones del Servicio</a> •
+        <a href="privacy.html" data-i18n="footer-privacy">Política de Privacidad</a> •
+        <a href="https://github.com/Soofiaa/athena-bot" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </p>
+</footer>
+
+<script>
+    const translations = {
+        es: {
+            back: "← Volver al inicio",
+            title: "Manual de uso",
+            intro: "Todo lo que Athena puede hacer en tu servidor de Discord, paso a paso y con ejemplos. No necesitas saber nada técnico: solo escribir comandos con <code>/</code>.",
+            toc1: "Primeros pasos", toc2: "Avisos automáticos", toc3: "Comandos con ejemplos", toc4: "Tu perfil", toc5: "Preguntas frecuentes",
+            "s1-title": "1. Primeros pasos",
+            "s1-1": "<strong>Invita a Athena</strong> a tu servidor con el botón «Invitar a Discord» de la página principal. Necesitas permiso de administrador en ese servidor.",
+            "s1-2": "<strong>Elige el idioma.</strong> Athena responde en español o en inglés según tu servidor, incluidas las notas de parche y las noticias oficiales de Blizzard.",
+            "s1-ex": "Deja todo el bot en español latino. Con <code>English</code> queda en inglés.",
+            "s1-3": "Prueba que funciona escribiendo <code>/parche</code> en cualquier canal: Athena responde con la última nota de parche de Overwatch.",
+            "s2-title": "2. Avisos automáticos",
+            "s2-intro": "Athena vigila Overwatch por ti y publica en el canal que elijas cuando sale un <strong>parche nuevo</strong>, cambia la <strong>tienda</strong> o hay <strong>noticias de temporada</strong>. Solo un administrador del servidor puede configurarlo, con <code>/configurar</code>:",
+            "s2-ex1": "Todos los avisos llegan a #anuncios, en el idioma de tu servidor.",
+            "s2-ex2": "Menciona al rol @Overwatch en cada aviso y deja de avisar de la tienda. Las categorías son <code>parches</code>, <code>tienda</code> y <code>noticias</code>, cada una Sí/No.",
+            "s2-ex3": "Sin opciones, muestra la configuración actual de tu servidor. Solo tú ves la respuesta.",
+            "s2-note": "Athena nunca menciona a <strong>@everyone</strong>: solo al rol que tú configures, si configuras uno. Y cada aviso se envía una sola vez, aunque el bot se reinicie.",
+            "s3-title": "3. Comandos con ejemplos",
+            "s3-h1": "📰 Parches, tienda y héroes",
+            "s3-patch": "La última nota de parche oficial, resumida y en tu idioma, con enlace a Blizzard.",
+            "s3-changes": "Qué cambió de Ana en el parche más reciente que la menciona, agrupado por modo (5 vs 5, 6 vs 6, Estadio).",
+            "s3-shop": "La tienda semanal actual con imágenes y precios.",
+            "s3-hero": "Ficha completa: rol, vida, origen, habilidades y perks.",
+            "s3-lore": "La historia y biografía del héroe.",
+            "s3-random": "Un héroe al azar, opcionalmente filtrado por rol. Ideal para desempatar qué jugar.",
+            "s3-h2": "🎮 Mapas, modos y estrategia",
+            "s3-map": "Información del mapa, su ubicación y modos.",
+            "s3-mode": "Explicación del modo y sus mapas compatibles.",
+            "s3-comp": "Sugiere una composición equilibrada: 1 tanque, 2 daño, 2 apoyo.",
+            "s3-meta": "Los héroes más elegidos, con más victorias y más baneados en competitivo.",
+            "s3-trivia": "Pregunta de opción múltiple sobre héroes, para jugar en el canal.",
+            "s4-title": "4. Tu perfil",
+            "s4-intro": "Vincula tu BattleTag una vez y Athena lo recuerda para ti. Tu perfil de Overwatch debe ser <strong>público</strong> (en el juego: Opciones → Social → Visibilidad del perfil de carrera).",
+            "s4-ex1": "Athena verifica que el perfil exista y sea público antes de guardarlo. Solo tú ves la confirmación.",
+            "s4-ex2": "Tu perfil competitivo sin escribir nada: rangos por rol, KDA, victorias y héroes más usados. Con <code>/rangos</code> ves solo los rangos.",
+            "s4-ex3": "Te compara contra tu amigo: mejor rango, partidas, % de victorias, KDA, tiempo jugado y héroe más usado. Con <code>contra:</code> comparas a dos personas cualesquiera.",
+            "s4-ex4": "También puedes consultar el perfil público de cualquier jugador sin vincular nada.",
+            "s4-note": "¿Ya no quieres tu BattleTag guardado? <code>/vincular quitar:Sí</code> lo elimina al instante.",
+            "s5-title": "5. Preguntas frecuentes",
+            "s5-q1": "Athena dice que mi perfil es privado o no existe",
+            "s5-a1": "Revisa dos cosas: que el BattleTag esté escrito exacto, con su número (ej. <code>TuNombre#1234</code>), y que tu perfil de carrera sea público en las opciones del juego. Los cambios de visibilidad pueden tardar un rato en reflejarse.",
+            "s5-q2": "No llegan los avisos automáticos",
+            "s5-a2": "Un administrador debe configurar el canal con <code>/configurar canal:#tu-canal</code> y Athena necesita permiso para ver y escribir en ese canal. Recuerda que solo avisa cuando hay algo nuevo: parche, tienda o noticia de temporada.",
+            "s5-q3": "¿En qué idioma salen las notas de parche?",
+            "s5-a3": "En el idioma de tu servidor, directo desde la página oficial de Blizzard: español latino o inglés. Se cambia con <code>/idioma</code>.",
+            "s5-q4": "¿Athena guarda mis datos?",
+            "s5-a4": "Solo lo mínimo para funcionar: la configuración de tu servidor y el BattleTag que tú vincules voluntariamente. Está detallado en la <a href=\"privacy.html\" style=\"color:var(--cyan)\">política de privacidad</a>.",
+            "s5-q5": "Encontré un error o quiero proponer algo",
+            "s5-a5": "Athena es código abierto: abre una incidencia en el <a href=\"https://github.com/Soofiaa/athena-bot\" target=\"_blank\" rel=\"noopener\" style=\"color:var(--cyan)\">repositorio de GitHub</a>.",
+            "footer-disclaimer": "Athena Bot no está afiliado ni respaldado por Blizzard Entertainment.",
+            "footer-home": "Inicio",
+            "footer-terms": "Condiciones del Servicio",
+            "footer-privacy": "Política de Privacidad"
+        },
+        en: {
+            back: "← Back to home",
+            title: "User manual",
+            intro: "Everything Athena can do in your Discord server, step by step with examples. No technical knowledge needed: just type commands with <code>/</code>.",
+            toc1: "Getting started", toc2: "Automatic alerts", toc3: "Commands with examples", toc4: "Your profile", toc5: "FAQ",
+            "s1-title": "1. Getting started",
+            "s1-1": "<strong>Invite Athena</strong> to your server with the “Invite to Discord” button on the home page. You need administrator permission on that server.",
+            "s1-2": "<strong>Pick the language.</strong> Athena replies in Spanish or English depending on your server, including Blizzard's official patch notes and news.",
+            "s1-ex": "Sets the whole bot to Latin American Spanish. With <code>English</code> it switches to English.",
+            "s1-3": "Check it works by typing <code>/parche</code> in any channel: Athena replies with the latest Overwatch patch notes.",
+            "s2-title": "2. Automatic alerts",
+            "s2-intro": "Athena watches Overwatch for you and posts to the channel you choose when a <strong>new patch</strong> drops, the <strong>shop</strong> rotates or there is <strong>season news</strong>. Only a server administrator can set it up, with <code>/configurar</code>:",
+            "s2-ex1": "Every alert lands in #anuncios, in your server's language.",
+            "s2-ex2": "Mentions the @Overwatch role on each alert and stops shop alerts. Categories are <code>parches</code> (patches), <code>tienda</code> (shop) and <code>noticias</code> (news), each Yes/No.",
+            "s2-ex3": "With no options, shows your server's current configuration. Only you see the reply.",
+            "s2-note": "Athena never mentions <strong>@everyone</strong>: only the role you configure, if you configure one. And each alert is sent once, even if the bot restarts.",
+            "s3-title": "3. Commands with examples",
+            "s3-h1": "📰 Patches, shop and heroes",
+            "s3-patch": "The latest official patch notes, summarized in your language, with a link to Blizzard.",
+            "s3-changes": "What changed for Ana in the most recent patch that mentions her, grouped by mode (5v5, 6v6, Stadium).",
+            "s3-shop": "The current weekly shop with images and prices.",
+            "s3-hero": "Full dossier: role, health, origin, abilities and perks.",
+            "s3-lore": "The hero's story and biography.",
+            "s3-random": "A random hero, optionally filtered by role. Perfect for breaking ties.",
+            "s3-h2": "🎮 Maps, modes and strategy",
+            "s3-map": "Map information, location and modes.",
+            "s3-mode": "Mode explanation and its compatible maps.",
+            "s3-comp": "Suggests a balanced composition: 1 tank, 2 damage, 2 support.",
+            "s3-meta": "Most picked, highest winrate and most banned heroes in competitive.",
+            "s3-trivia": "Multiple-choice hero trivia to play in the channel.",
+            "s4-title": "4. Your profile",
+            "s4-intro": "Link your BattleTag once and Athena remembers it for you. Your Overwatch profile must be <strong>public</strong> (in game: Options → Social → Career Profile Visibility).",
+            "s4-ex1": "Athena checks the profile exists and is public before saving it. Only you see the confirmation.",
+            "s4-ex2": "Your competitive profile without typing anything: role ranks, KDA, winrate and most played heroes. <code>/rangos</code> shows ranks only.",
+            "s4-ex3": "Compares you against your friend: best rank, games, winrate, KDA, playtime and most played hero. With <code>contra:</code> you compare any two people.",
+            "s4-ex4": "You can also look up any player's public profile without linking anything.",
+            "s4-note": "No longer want your BattleTag saved? <code>/vincular quitar:Sí</code> removes it instantly.",
+            "s5-title": "5. Frequently asked questions",
+            "s5-q1": "Athena says my profile is private or doesn't exist",
+            "s5-a1": "Check two things: the BattleTag is typed exactly, with its number (e.g. <code>YourName#1234</code>), and your career profile is public in the game options. Visibility changes can take a while to take effect.",
+            "s5-q2": "Automatic alerts aren't arriving",
+            "s5-a2": "An administrator must set the channel with <code>/configurar canal:#your-channel</code> and Athena needs permission to view and post in it. Remember it only alerts when something is new: a patch, shop rotation or season news.",
+            "s5-q3": "What language are the patch notes in?",
+            "s5-a3": "Your server's language, straight from Blizzard's official site: Latin American Spanish or English. Change it with <code>/idioma</code>.",
+            "s5-q4": "Does Athena store my data?",
+            "s5-a4": "Only the minimum to work: your server's configuration and the BattleTag you voluntarily link. Details in the <a href=\"privacy.html\" style=\"color:var(--cyan)\">privacy policy</a>.",
+            "s5-q5": "I found a bug or want to suggest something",
+            "s5-a5": "Athena is open source: open an issue in the <a href=\"https://github.com/Soofiaa/athena-bot\" target=\"_blank\" rel=\"noopener\" style=\"color:var(--cyan)\">GitHub repository</a>.",
+            "footer-disclaimer": "Athena Bot is not affiliated with or endorsed by Blizzard Entertainment.",
+            "footer-home": "Home",
+            "footer-terms": "Terms of Service",
+            "footer-privacy": "Privacy Policy"
+        }
+    };
+
+    let currentLang = localStorage.getItem('ow_bot_lang') || 'es';
+
+    function setLanguage(lang) {
+        currentLang = lang;
+        localStorage.setItem('ow_bot_lang', lang);
+        document.getElementById('html-root').setAttribute('lang', lang);
+        const switchEl = document.getElementById('lang-switch');
+        if (lang === 'en') { switchEl.classList.remove('es'); switchEl.classList.add('en'); }
+        else { switchEl.classList.remove('en'); switchEl.classList.add('es'); }
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+            const key = el.getAttribute('data-i18n');
+            if (translations[lang][key]) el.innerHTML = translations[lang][key];
+        });
+        document.title = lang === 'en' ? 'User manual - Athena Bot' : 'Manual de uso - Athena Bot';
+    }
+
+    function toggleLang() { setLanguage(currentLang === 'es' ? 'en' : 'es'); }
+
+    setLanguage(currentLang);
+</script>
+</body>
+</html>
