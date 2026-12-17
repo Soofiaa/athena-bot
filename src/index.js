@@ -9,7 +9,7 @@ const {
   ButtonStyle,
   ComponentType,
 } = require('discord.js');
-const { fetchPatches, PATCH_NOTES_URL } = require('./patches');
+const { fetchPatches, patchNotesUrl } = require('./patches');
 const { loadState, saveState, getLang } = require('./state');
 const { fetchShop, formatPrice, SHOP_URL, OFFICIAL_SHOP_URL } = require('./shop');
 const { onStatusChange } = require('./api');
@@ -70,7 +70,9 @@ function patchEmbed(patch, lang = 'es') {
 // Busca parches nuevos y los publica en el canal. Solo envía los que no se han enviado.
 async function checkPatches() {
   try {
-    const patches = await fetchPatches();
+    const channel = await client.channels.fetch(CHANNEL_ID);
+    const lang = getLang(channel.guildId);
+    const patches = await fetchPatches(lang);
     if (patches.length === 0) {
       console.warn('No se encontraron parches en la página. ¿Cambió el formato?');
       return;
@@ -90,8 +92,6 @@ async function checkPatches() {
 
     if (nuevos.length === 0) return;
 
-    const channel = await client.channels.fetch(CHANNEL_ID);
-    const lang = getLang(channel.guildId);
     for (const patch of nuevos) {
       await channel.send({ embeds: [patchEmbed(patch, lang)] });
       // Guarda después de cada envío para no repetir si falla a mitad
@@ -277,9 +277,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
     await interaction.deferReply();
     const lang = getLang(interaction.guildId);
     try {
-      const [latest] = await fetchPatches();
+      const [latest] = await fetchPatches(lang);
       if (!latest) {
-        await interaction.editReply(tx(lang).patchNone(PATCH_NOTES_URL));
+        await interaction.editReply(tx(lang).patchNone(patchNotesUrl(lang)));
         return;
       }
       await interaction.editReply({ embeds: [patchEmbed(latest, lang)] });

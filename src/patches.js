@@ -1,17 +1,25 @@
 const cheerio = require('cheerio');
 
-const PATCH_NOTES_URL = 'https://overwatch.blizzard.com/en-us/news/patch-notes/';
+// Blizzard publica las notas en español latino (es-mx) e inglés (en-us).
+// El idioma sale de la configuración del servidor (/idioma); por defecto, español.
+const PATCH_NOTES_URLS = {
+  es: 'https://overwatch.blizzard.com/es-mx/news/patch-notes/',
+  en: 'https://overwatch.blizzard.com/en-us/news/patch-notes/',
+};
 const MAX_DESCRIPTION = 3900;
 
-const HEADERS = {
+const patchNotesUrl = (lang = 'es') => PATCH_NOTES_URLS[lang] || PATCH_NOTES_URLS.es;
+
+const headers = (lang) => ({
   'User-Agent':
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
-  'Accept-Language': 'en-US,en;q=0.9',
-};
+  'Accept-Language': lang === 'en' ? 'en-US,en;q=0.9' : 'es-MX,es;q=0.9',
+});
 
-// Descarga la página de notas y devuelve los parches, del más nuevo al más antiguo.
-async function fetchPatches() {
-  const res = await fetch(PATCH_NOTES_URL, { headers: HEADERS });
+// Descarga la página de notas en el idioma pedido y devuelve los parches, del más nuevo al más antiguo.
+async function fetchPatches(lang = 'es') {
+  const url = patchNotesUrl(lang);
+  const res = await fetch(url, { headers: headers(lang) });
   if (!res.ok) throw new Error(`HTTP ${res.status} al leer las notas de parche`);
 
   const $ = cheerio.load(await res.text());
@@ -26,10 +34,10 @@ async function fetchPatches() {
 
     patches.push({
       id,
-      title: title || `Overwatch Patch Notes – ${date}`,
+      title: title || (lang === 'en' ? `Overwatch Patch Notes – ${date}` : `Notas del parche de Overwatch – ${date}`),
       date,
-      url: `${PATCH_NOTES_URL}#${id}`,
-      description: buildDescription($, el),
+      url: `${url}#${id}`,
+      description: buildDescription($, el, lang),
     });
   });
 
@@ -37,7 +45,7 @@ async function fetchPatches() {
 }
 
 // Resume el contenido del parche: nombres de sección, héroes, habilidades y cambios.
-function buildDescription($, el) {
+function buildDescription($, el, lang = 'es') {
   const lines = [];
 
   $(el)
@@ -62,9 +70,13 @@ function buildDescription($, el) {
 
   let text = lines.join('\n').trim();
   if (text.length > MAX_DESCRIPTION) {
-    text = text.slice(0, MAX_DESCRIPTION).replace(/\n[^\n]*$/, '') + '\n\n… (lista completa en el enlace)';
+    const more = lang === 'en' ? '… (full list at the link)' : '… (lista completa en el enlace)';
+    text = text.slice(0, MAX_DESCRIPTION).replace(/\n[^\n]*$/, '') + `\n\n${more}`;
   }
-  return text || 'Sin resumen disponible. Lee la nota completa en el enlace.';
+  if (text) return text;
+  return lang === 'en'
+    ? 'No summary available. Read the full notes at the link.'
+    : 'Sin resumen disponible. Lee la nota completa en el enlace.';
 }
 
-module.exports = { fetchPatches, PATCH_NOTES_URL };
+module.exports = { fetchPatches, patchNotesUrl, PATCH_NOTES_URL: PATCH_NOTES_URLS.es };
