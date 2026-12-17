@@ -12,7 +12,7 @@ const {
   ComponentType,
 } = require('discord.js');
 const { fetchPatches, patchNotesUrl } = require('./patches');
-const { loadState, saveState, getLang, configuredGuilds, getGuildConfig } = require('./state');
+const { loadState, saveState, getLang, configuredGuilds, getGuildConfig, deleteGuild } = require('./state');
 const { fetchShop, formatPrice, SHOP_URL, OFFICIAL_SHOP_URL } = require('./shop');
 const { onStatusChange } = require('./api');
 const { fetchNews, isSeasonNews } = require('./news');
@@ -289,6 +289,7 @@ onStatusChange(async ({ down }) => {
 });
 
 // Al entrar en un servidor nuevo, se presenta en su canal de sistema (o el primero donde pueda escribir)
+client.on(Events.GuildDelete, (guild) => { try { deleteGuild(guild.id); } catch {} });
 client.on(Events.GuildCreate, async (guild) => {
   try {
     const channel = guild.systemChannel || guild.channels.cache.find((c) => c.isTextBased() && c.permissionsFor(guild.members.me)?.has('SendMessages'));

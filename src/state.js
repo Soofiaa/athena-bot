@@ -96,6 +96,13 @@ function setLinkedPlayer(userId, player) {
   saveState({ ...state, players });
 }
 
+function deleteGuild(guildId) {
+  const state = loadState();
+  const languages = { ...state.languages }; delete languages[guildId];
+  const guilds = { ...state.guilds }; delete guilds[guildId];
+  saveState({ ...state, languages, guilds });
+}
+
 module.exports = {
   loadState,
   saveState,
@@ -106,5 +113,4 @@ module.exports = {
   configuredGuilds,
   getLinkedPlayer,
   setLinkedPlayer,
-  DEFAULT_LANG,
-};
+  DEFAULT_LANG, deleteGuild };
