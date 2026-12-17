@@ -1,4 +1,6 @@
 require('dotenv').config();
+const fs = require('fs');
+const path = require('path');
 const {
   Client,
   GatewayIntentBits,
@@ -296,8 +298,27 @@ client.on(Events.GuildCreate, async (guild) => {
   }
 });
 
+// Latido para el healthcheck de Docker/Uptime Kuma: mientras Athena esté conectada a
+// Discord escribe data/heartbeat.json cada minuto. Si el proceso se pega o se desconecta,
+// el archivo envejece y el contenedor se marca unhealthy aunque siga corriendo.
+const HEARTBEAT_FILE = path.join(__dirname, '..', 'data', 'heartbeat.json');
+function writeHeartbeat() {
+  if (!client.isReady()) return;
+  try {
+    fs.mkdirSync(path.dirname(HEARTBEAT_FILE), { recursive: true });
+    fs.writeFileSync(
+      HEARTBEAT_FILE,
+      JSON.stringify({ time: new Date().toISOString(), tag: client.user.tag, ping: client.ws.ping })
+    );
+  } catch (err) {
+    console.error('No pude escribir el latido:', err.message);
+  }
+}
+
 client.once(Events.ClientReady, (c) => {
   console.log(`Conectado como ${c.user.tag}`);
+  writeHeartbeat();
+  setInterval(writeHeartbeat, 60 * 1000);
   checkPatches();
   checkShop();
   checkSeasons();
