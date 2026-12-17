@@ -1,18 +1,27 @@
 const cheerio = require('cheerio');
 
-const NEWS_URL = 'https://overwatch.blizzard.com/en-us/news/';
-const HEADERS = {
-  'User-Agent':
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
-  'Accept-Language': 'en-US,en;q=0.9',
+// Blizzard publica las noticias en español latino (es-mx) e inglés (en-us),
+// igual que las notas de parche. El idioma sale de la configuración del servidor.
+const NEWS_URLS = {
+  es: 'https://overwatch.blizzard.com/es-mx/news/',
+  en: 'https://overwatch.blizzard.com/en-us/news/',
 };
 
-// Solo avisamos de temporadas y mitad de temporada (ej. "Season 5: A Grim Doctrine", "Season 4 Midcycle")
-const SEASON_RE = /\bseason\s+\d+\b|\bmidcycle\b/i;
+const headers = (lang) => ({
+  'User-Agent':
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+  'Accept-Language': lang === 'en' ? 'en-US,en;q=0.9' : 'es-MX,es;q=0.9',
+});
 
-// Descarga la página de noticias y devuelve los artículos, del más nuevo al más antiguo.
-async function fetchNews() {
-  const res = await fetch(NEWS_URL, { headers: HEADERS });
+// Solo avisamos de temporadas y mitad de temporada, en ambos idiomas
+// (ej. "Season 5: ..." / "Temporada 5: ...", "Season 4 Midcycle" / "Mitad de temporada")
+const SEASON_RE = /\b(season|temporada)\s+\d+\b|\bmidcycle\b|mitad de (la )?(temporada|ciclo)/i;
+
+// Descarga la página de noticias en el idioma pedido y devuelve los artículos, del más nuevo al más antiguo.
+// Los IDs de noticia son los mismos en ambos idiomas, así que no se reanuncia nada al cambiar de idioma.
+async function fetchNews(lang = 'es') {
+  const url = NEWS_URLS[lang] || NEWS_URLS.es;
+  const res = await fetch(url, { headers: headers(lang) });
   if (!res.ok) throw new Error(`HTTP ${res.status} al leer las noticias`);
 
   const $ = cheerio.load(await res.text());
@@ -31,7 +40,7 @@ async function fetchNews() {
     items.push({
       id: match[1],
       title,
-      url: new URL(href, NEWS_URL).href,
+      url: new URL(href, url).href,
       date: $(a).find('blz-timestamp').attr('timestamp') || null,
     });
   });
@@ -41,4 +50,4 @@ async function fetchNews() {
 
 const isSeasonNews = (item) => SEASON_RE.test(item.title);
 
-module.exports = { fetchNews, isSeasonNews, NEWS_URL };
+module.exports = { fetchNews, isSeasonNews, NEWS_URL: NEWS_URLS.es };

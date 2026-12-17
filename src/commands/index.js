@@ -11,4 +11,8 @@ module.exports = [
   require('./meta'),
   require('./idioma'),
   require('./lore'),
+  require('./cambios'),
+  require('./vincular'),
+  require('./comparar'),
+  require('./configurar'),
 ];

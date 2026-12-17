@@ -79,4 +79,78 @@ function buildDescription($, el, lang = 'es') {
     : 'Sin resumen disponible. Lee la nota completa en el enlace.';
 }
 
-module.exports = { fetchPatches, patchNotesUrl, PATCH_NOTES_URL: PATCH_NOTES_URLS.es };
+// Quita acentos y símbolos para comparar nombres de héroe ("Lúcio" == "lucio", "D.Va" == "dva")
+const normalizeName = (s) =>
+  String(s)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+
+// Busca los cambios de un héroe en los parches recientes (del más nuevo al más antiguo).
+// Devuelve el primer parche que lo menciona, con los cambios agrupados por sección
+// (5 vs 5, 6 vs 6, Estadio...), o null si no aparece en ninguno.
+async function fetchHeroChanges(lang, heroName) {
+  const url = patchNotesUrl(lang);
+  const res = await fetch(url, { headers: headers(lang) });
+  if (!res.ok) throw new Error(`HTTP ${res.status} al leer las notas de parche`);
+
+  const $ = cheerio.load(await res.text());
+  const wanted = normalizeName(heroName);
+
+  for (const el of $('div.PatchNotes-patch').toArray()) {
+    const groups = [];
+
+    $(el)
+      .find('.PatchNotesHeroUpdate')
+      .each((_, heroEl) => {
+        const name = $(heroEl).find('.PatchNotesHeroUpdate-name').first().text().trim();
+        if (normalizeName(name) !== wanted) return;
+
+        const section =
+          $(heroEl).closest('.PatchNotes-section').children('h4.PatchNotes-sectionTitle').first().text().trim() ||
+          (lang === 'en' ? 'Hero updates' : 'Actualizaciones de héroes');
+
+        const lines = [];
+        // Cambios generales del héroe (fuera de una habilidad concreta)
+        $(heroEl)
+          .children('ul')
+          .children('li')
+          .each((_, li) => {
+            const text = $(li).clone().children('ul').remove().end().text().replace(/\s+/g, ' ').trim();
+            if (text) lines.push(`• ${text}`);
+          });
+        // Cambios por habilidad
+        $(heroEl)
+          .find('.PatchNotesAbilityUpdate')
+          .each((_, abilityEl) => {
+            const ability = $(abilityEl).find('.PatchNotesAbilityUpdate-name').first().text().trim();
+            if (ability) lines.push(`**${ability}**`);
+            $(abilityEl)
+              .find('li')
+              .each((_, li) => {
+                const text = $(li).clone().children('ul').remove().end().text().replace(/\s+/g, ' ').trim();
+                if (text) lines.push(`• ${text}`);
+              });
+          });
+
+        if (lines.length) groups.push({ section, lines });
+      });
+
+    if (groups.length) {
+      const id = $(el).find('div.anchor').first().attr('id');
+      return {
+        patch: {
+          id,
+          title: $(el).find('h3.PatchNotes-patchTitle').first().text().trim(),
+          date: $(el).find('.PatchNotes-date').first().text().trim(),
+          url: `${url}#${id}`,
+        },
+        groups,
+      };
+    }
+  }
+  return null;
+}
+
+module.exports = { fetchPatches, fetchHeroChanges, patchNotesUrl, PATCH_NOTES_URL: PATCH_NOTES_URLS.es };

@@ -1,7 +1,7 @@
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 const { resolvePlayer, getPlayerSummary, getPlayerStats, getPlayerCareerStats, getHeroes } = require('../api');
 const { ROLES, divisionName, tx, numberLocale } = require('../locale');
-const { getLang } = require('../state');
+const { getLang, getLinkedPlayer } = require('../state');
 
 // Traduce los errores habituales a un mensaje claro. Devuelve null si no es uno conocido.
 function playerErrorMessage(err, lang = 'es') {
@@ -64,7 +64,7 @@ module.exports = {
     .setName('perfil')
     .setDescription('Perfil de un jugador: rangos, estadísticas y héroes más usados')
     .addStringOption((o) =>
-      o.setName('jugador').setDescription('BattleTag, por ejemplo Nombre#1234').setRequired(true)
+      o.setName('jugador').setDescription('BattleTag, por ejemplo Nombre#1234 (por defecto, tu BattleTag vinculado)')
     )
     .addStringOption((o) =>
       o
@@ -81,7 +81,13 @@ module.exports = {
     const modeLabel = mode === 'competitive' ? t.modeCompetitive : t.modeQuickplay;
 
     try {
-      const player = await resolvePlayer(interaction.options.getString('jugador'));
+      const input = interaction.options.getString('jugador');
+      const linked = getLinkedPlayer(interaction.user.id);
+      if (!input && !linked) {
+        await interaction.editReply(t.linkedNone);
+        return;
+      }
+      const player = input ? await resolvePlayer(input) : linked;
       const summary = await getPlayerSummary(player.id);
       const embed = profileEmbed(player.label, summary, lang);
       embed.addFields(...ranksFields(summary, lang));

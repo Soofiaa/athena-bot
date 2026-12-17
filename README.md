@@ -12,6 +12,11 @@ Además de los avisos de parches, incluye la tienda y consultas de Overwatch con
 - `/trivia`: pregunta de opción múltiple generada con datos de los héroes.
 - `/meta`: héroes más elegidos, con más victorias o más baneados (competitivo o partida rápida, opcionalmente por rol). Usa cifras de Blizzard para la región Europa y todos los rangos, sin ajustar por rango ni mapa.
 - `/tienda`: tienda actual con imágenes.
+- `/cambios`: qué cambió de un héroe en el parche más reciente que lo menciona.
+- `/vincular`: guarda tu BattleTag para usar `/perfil` y `/rangos` sin escribirlo.
+- `/comparar`: compara dos jugadores (rango, victorias, KDA, héroe más usado).
+- `/configurar` (administradores): canal de avisos, rol a mencionar y categorías (parches, tienda, noticias) por servidor. Sin configurar, los avisos van al canal del `.env`.
+- `/idioma` (administradores): idioma del bot por servidor (español latino o inglés), incluidos parches y noticias oficiales.
 
 ## Requisitos
 
@@ -54,7 +59,7 @@ src/patches.js          Lectura y resumen de la página de Blizzard
 src/shop.js             Lectura de la tienda (itemshop.gg)
 src/api.js              Cliente de la API OverFast, con caché
 src/locale.js           Traducciones de roles, subroles, modos y divisiones
-src/state.js            Guarda los parches y artículos ya enviados
+src/state.js            Guarda avisos enviados, configuración por servidor y BattleTags vinculados
 src/deploy-commands.js  Registra los comandos slash en Discord
-src/commands/           Un archivo por comando de consulta (heroe, mapa, modo, random, perfil, rangos, comp, trivia)
+src/commands/           Un archivo por comando de consulta (heroe, mapa, modo, random, perfil, rangos, comp, trivia, meta, lore, cambios, vincular, comparar, configurar, idioma)
 ```

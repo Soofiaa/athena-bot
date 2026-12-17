@@ -10,7 +10,7 @@ const {
   ComponentType,
 } = require('discord.js');
 const { fetchPatches, patchNotesUrl } = require('./patches');
-const { loadState, saveState, getLang } = require('./state');
+const { loadState, saveState, getLang, configuredGuilds, getGuildConfig } = require('./state');
 const { fetchShop, formatPrice, SHOP_URL, OFFICIAL_SHOP_URL } = require('./shop');
 const { onStatusChange } = require('./api');
 const { fetchNews, isSeasonNews } = require('./news');
@@ -67,12 +67,45 @@ function patchEmbed(patch, lang = 'es') {
     .setFooter({ text: `${patch.date} • ${tx(lang).sourceBlizzard}` });
 }
 
-// Busca parches nuevos y los publica en el canal. Solo envía los que no se han enviado.
+// Destinos de los avisos automáticos: los servidores configurados con /configurar.
+// Si ninguno está configurado, se usa el canal del .env (comportamiento original).
+async function announcementTargets(category) {
+  let targets = configuredGuilds();
+  if (!targets.length && CHANNEL_ID) {
+    const channel = await client.channels.fetch(CHANNEL_ID).catch(() => null);
+    if (channel) {
+      targets = [{ guildId: channel.guildId, channelId: CHANNEL_ID, ...getGuildConfig(channel.guildId) }];
+    }
+  }
+  return targets
+    .filter((target) => !category || target.categories[category])
+    .map((target) => ({ ...target, lang: getLang(target.guildId) }));
+}
+
+// Envía un mensaje a cada destino, mencionando su rol si tiene uno (nunca @everyone).
+async function sendToTargets(targets, build) {
+  for (const target of targets) {
+    const channel = await client.channels.fetch(target.channelId);
+    const payload = build(target);
+    if (target.roleId) {
+      payload.content = [`<@&${target.roleId}>`, payload.content].filter(Boolean).join('\n');
+      payload.allowedMentions = { roles: [target.roleId] };
+    }
+    await channel.send(payload);
+  }
+}
+
+// Busca parches nuevos y los publica en los canales configurados. Solo envía los que no se han enviado.
 async function checkPatches() {
   try {
-    const channel = await client.channels.fetch(CHANNEL_ID);
-    const lang = getLang(channel.guildId);
-    const patches = await fetchPatches(lang);
+    const targets = await announcementTargets('parches');
+    const langs = [...new Set(targets.map((target) => target.lang))];
+    if (!langs.length) langs.push(getLang(null));
+
+    // Un fetch por idioma; los IDs de parche son los mismos en ambos
+    const byLang = {};
+    for (const lang of langs) byLang[lang] = await fetchPatches(lang);
+    const patches = byLang[langs[0]];
     if (patches.length === 0) {
       console.warn('No se encontraron parches en la página. ¿Cambió el formato?');
       return;
@@ -82,18 +115,20 @@ async function checkPatches() {
 
     // Primera ejecución: guarda los parches actuales sin publicarlos para no llenar el canal.
     if (state.seen.length === 0) {
-      saveState({ ...state, seen: patches.map((p) => p.id) });
+      saveState({ ...state, seen: patches.map((patch) => patch.id) });
       console.log(`Primera ejecución: ${patches.length} parches registrados, ninguno enviado.`);
       return;
     }
 
     const seen = new Set(state.seen);
-    const nuevos = patches.filter((p) => !seen.has(p.id)).reverse(); // del más antiguo al más nuevo
-
+    const nuevos = patches.filter((patch) => !seen.has(patch.id)).reverse(); // del más antiguo al más nuevo
     if (nuevos.length === 0) return;
 
     for (const patch of nuevos) {
-      await channel.send({ embeds: [patchEmbed(patch, lang)] });
+      await sendToTargets(targets, (target) => {
+        const localized = byLang[target.lang].find((candidate) => candidate.id === patch.id) || patch;
+        return { embeds: [patchEmbed(localized, target.lang)] };
+      });
       // Guarda después de cada envío para no repetir si falla a mitad
       const current = loadState();
       saveState({ ...current, seen: [...current.seen, patch.id] });
@@ -104,10 +139,17 @@ async function checkPatches() {
   }
 }
 
-// Avisa de noticias nuevas de temporada o mitad de temporada. La primera vez solo guarda las actuales.
+// Avisa de noticias nuevas de temporada o mitad de temporada, en el idioma de cada servidor.
+// La primera vez solo guarda las actuales.
 async function checkSeasons() {
   try {
-    const season = (await fetchNews()).filter(isSeasonNews);
+    const targets = await announcementTargets('noticias');
+    const langs = [...new Set(targets.map((target) => target.lang))];
+    if (!langs.length) langs.push(getLang(null));
+
+    const byLang = {};
+    for (const lang of langs) byLang[lang] = (await fetchNews(lang)).filter(isSeasonNews);
+    const season = byLang[langs[0]];
     if (season.length === 0) {
       console.warn('No se encontraron noticias de temporada. ¿Cambió el formato de la página?');
       return;
@@ -124,17 +166,24 @@ async function checkSeasons() {
     const nuevas = season.filter((n) => !seen.has(n.id)).reverse(); // del más antiguo al más nuevo
     if (nuevas.length === 0) return;
 
-    const channel = await client.channels.fetch(CHANNEL_ID);
-    const lang = getLang(channel.guildId);
     for (const n of nuevas) {
-      const date = n.date ? new Date(n.date).toLocaleDateString(numberLocale(lang), { day: 'numeric', month: 'long', year: 'numeric' }) : null;
-      const embed = new EmbedBuilder()
-        .setTitle(n.title.slice(0, 256))
-        .setURL(n.url)
-        .setDescription(tx(lang).seasonDesc)
-        .setColor(0xf99e1a)
-        .setFooter({ text: `${date ? `${date} • ` : ''}${tx(lang).sourceBlizzard}` });
-      await channel.send({ embeds: [embed] });
+      await sendToTargets(targets, (target) => {
+        const localized = byLang[target.lang].find((candidate) => candidate.id === n.id) || n;
+        const date = localized.date
+          ? new Date(localized.date).toLocaleDateString(numberLocale(target.lang), {
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric',
+            })
+          : null;
+        const embed = new EmbedBuilder()
+          .setTitle(localized.title.slice(0, 256))
+          .setURL(localized.url)
+          .setDescription(tx(target.lang).seasonDesc)
+          .setColor(0xf99e1a)
+          .setFooter({ text: `${date ? `${date} • ` : ''}${tx(target.lang).sourceBlizzard}` });
+        return { embeds: [embed] };
+      });
 
       // Se guarda después de cada envío para no repetir si falla a mitad
       const current = loadState();
@@ -154,19 +203,23 @@ const MAX_NEW_ITEMS = 20; // 2 mensajes de 10 embeds como máximo
 async function checkShop() {
   try {
     const sections = await fetchShop();
-    const watched = sections.filter((s) => WATCHED_SECTIONS.includes(s.title));
+    const watched = sections.filter((section) => WATCHED_SECTIONS.includes(section.title));
 
     // Si falta la tienda semanal, la página probablemente cambió: no tocar nada
-    if (!watched.some((s) => s.title === 'Overwatch Shop')) {
+    if (!watched.some((section) => section.title === 'Overwatch Shop')) {
       console.warn('No se encontró la tienda semanal. ¿Cambió el formato de la página?');
       return;
     }
 
     const current = [];
-    for (const s of watched) for (const item of s.items) current.push({ key: `${s.title}|${item.name}`, section: s.title, item });
+    for (const section of watched) {
+      for (const item of section.items) {
+        current.push({ key: `${section.title}|${item.name}`, section: section.title, item });
+      }
+    }
 
     const state = loadState();
-    const keys = current.map((c) => c.key);
+    const keys = current.map((entry) => entry.key);
 
     // Primera ejecución: guarda la tienda actual sin publicarla
     if (!state.shop) {
@@ -176,31 +229,40 @@ async function checkShop() {
     }
 
     const before = new Set(state.shop);
-    const nuevos = current.filter((c) => !before.has(c.key));
+    const nuevos = current.filter((entry) => !before.has(entry.key));
     if (nuevos.length === 0) return;
 
-    const channel = await client.channels.fetch(CHANNEL_ID);
-    const lang = getLang(channel.guildId);
-    const t = tx(lang);
+    const targets = await announcementTargets('tienda');
     const shown = nuevos.slice(0, MAX_NEW_ITEMS);
 
-    const embeds = shown.map(({ section, item }) => {
-      const e = new EmbedBuilder()
-        .setTitle(item.name.slice(0, 256))
-        .setURL(SHOP_URL)
-        .setColor(0xf99e1a)
-        .setDescription(`${section === 'Seasonal Packs' ? t.season : t.weeklyShop}${item.type ? ` • ${item.type}` : ''}\n**${formatPrice(item, lang)}**`);
-      if (item.image) e.setImage(item.image);
-      return e;
-    });
+    for (const target of targets) {
+      const t = tx(target.lang);
+      const embeds = shown.map(({ section, item }) => {
+        const embed = new EmbedBuilder()
+          .setTitle(item.name.slice(0, 256))
+          .setURL(SHOP_URL)
+          .setColor(0xf99e1a)
+          .setDescription(
+            `${section === 'Seasonal Packs' ? t.season : t.weeklyShop}${item.type ? ` • ${item.type}` : ''}\n**${formatPrice(item, target.lang)}**`
+          );
+        if (item.image) embed.setImage(item.image);
+        return embed;
+      });
 
-    for (let i = 0; i < embeds.length; i += 10) {
-      const chunk = embeds.slice(i, i + 10);
-      const content = i === 0 ? t.shopNews(nuevos.length) : undefined;
-      await channel.send({ content, embeds: chunk });
-    }
-    if (nuevos.length > shown.length) {
-      await channel.send(t.shopMore(nuevos.length - shown.length));
+      const channel = await client.channels.fetch(target.channelId);
+      for (let i = 0; i < embeds.length; i += 10) {
+        const chunk = embeds.slice(i, i + 10);
+        let content = i === 0 ? t.shopNews(nuevos.length) : undefined;
+        const payload = { content, embeds: chunk };
+        if (i === 0 && target.roleId) {
+          payload.content = `<@&${target.roleId}>\n${content}`;
+          payload.allowedMentions = { roles: [target.roleId] };
+        }
+        await channel.send(payload);
+      }
+      if (nuevos.length > shown.length) {
+        await channel.send(t.shopMore(nuevos.length - shown.length));
+      }
     }
 
     // Se guarda al final para que un fallo de envío se reintente en la siguiente revisión
@@ -211,12 +273,13 @@ async function checkShop() {
   }
 }
 
-// Avisa en el canal cuando la API OverFast deja de responder y cuando vuelve
+// Avisa en los canales configurados cuando la API OverFast deja de responder y cuando vuelve
 onStatusChange(async ({ down }) => {
   try {
-    const channel = await client.channels.fetch(CHANNEL_ID);
-    const t = tx(getLang(channel.guildId));
-    await channel.send(down ? t.apiDown : t.apiUp);
+    const targets = await announcementTargets(null);
+    await sendToTargets(targets, (target) => ({
+      content: down ? tx(target.lang).apiDown : tx(target.lang).apiUp,
+    }));
     console.log(down ? 'Aviso enviado: API caída' : 'Aviso enviado: API recuperada');
   } catch (err) {
     console.error('No pude enviar el aviso de estado:', err.message);

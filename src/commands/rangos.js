@@ -1,7 +1,7 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { resolvePlayer, getPlayerSummary } = require('../api');
 const { tx } = require('../locale');
-const { getLang } = require('../state');
+const { getLang, getLinkedPlayer } = require('../state');
 const { playerErrorMessage, profileEmbed, ranksFields } = require('./perfil');
 
 module.exports = {
@@ -9,14 +9,20 @@ module.exports = {
     .setName('rangos')
     .setDescription('Rangos competitivos de un jugador en cada rol')
     .addStringOption((o) =>
-      o.setName('jugador').setDescription('BattleTag, por ejemplo Nombre#1234').setRequired(true)
+      o.setName('jugador').setDescription('BattleTag, por ejemplo Nombre#1234 (por defecto, tu BattleTag vinculado)')
     ),
 
   async execute(interaction) {
     await interaction.deferReply();
     const lang = getLang(interaction.guildId);
     try {
-      const player = await resolvePlayer(interaction.options.getString('jugador'));
+      const input = interaction.options.getString('jugador');
+      const linked = getLinkedPlayer(interaction.user.id);
+      if (!input && !linked) {
+        await interaction.editReply(tx(lang).linkedNone);
+        return;
+      }
+      const player = input ? await resolvePlayer(input) : linked;
       const summary = await getPlayerSummary(player.id);
       const embed = profileEmbed(player.label, summary, lang);
 

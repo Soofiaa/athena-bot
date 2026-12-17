@@ -6,9 +6,14 @@ const path = require('path');
 //  - shop: artículos de la tienda en la última revisión
 //  - news: IDs de noticias de temporada ya avisadas
 //  - languages: idioma de cada servidor ({ [guildId]: 'es' | 'en' }); sin entrada = DEFAULT_LANG
+//  - guilds: configuración de avisos por servidor
+//      ({ [guildId]: { channelId, roleId, categories: { parches, tienda, noticias } } })
+//  - players: BattleTag vinculado a cada usuario de Discord ({ [userId]: { id, label } })
 const STATE_FILE = path.join(__dirname, '..', 'data', 'state.json');
 const MAX_SEEN = 200;
 const DEFAULT_LANG = process.env.DEFAULT_LANG === 'en' ? 'en' : 'es';
+
+const DEFAULT_CATEGORIES = { parches: true, tienda: true, noticias: true };
 
 function loadState() {
   try {
@@ -18,9 +23,11 @@ function loadState() {
       shop: Array.isArray(data.shop) ? data.shop : null,
       news: Array.isArray(data.news) ? data.news : null,
       languages: data.languages && typeof data.languages === 'object' ? data.languages : {},
+      guilds: data.guilds && typeof data.guilds === 'object' ? data.guilds : {},
+      players: data.players && typeof data.players === 'object' ? data.players : {},
     };
   } catch {
-    return { seen: [], shop: null, news: null, languages: {} };
+    return { seen: [], shop: null, news: null, languages: {}, guilds: {}, players: {} };
   }
 }
 
@@ -31,6 +38,8 @@ function saveState(state) {
     shop: state.shop ?? null,
     news: state.news ? state.news.slice(-MAX_SEEN) : null,
     languages: state.languages || {},
+    guilds: state.guilds || {},
+    players: state.players || {},
   };
   fs.writeFileSync(STATE_FILE, JSON.stringify(out, null, 2));
 }
@@ -45,4 +54,57 @@ function setLang(guildId, lang) {
   saveState({ ...state, languages: { ...state.languages, [guildId]: lang } });
 }
 
-module.exports = { loadState, saveState, getLang, setLang, DEFAULT_LANG };
+// Configuración de avisos de un servidor, con valores por defecto si nunca se configuró.
+function getGuildConfig(guildId) {
+  const cfg = loadState().guilds[guildId] || {};
+  return {
+    channelId: cfg.channelId || null,
+    roleId: cfg.roleId || null,
+    categories: { ...DEFAULT_CATEGORIES, ...(cfg.categories || {}) },
+  };
+}
+
+function setGuildConfig(guildId, patch) {
+  const state = loadState();
+  const current = getGuildConfig(guildId);
+  const next = {
+    channelId: patch.channelId !== undefined ? patch.channelId : current.channelId,
+    roleId: patch.roleId !== undefined ? patch.roleId : current.roleId,
+    categories: { ...current.categories, ...(patch.categories || {}) },
+  };
+  saveState({ ...state, guilds: { ...state.guilds, [guildId]: next } });
+  return next;
+}
+
+// Servidores con canal de avisos configurado: [{ guildId, channelId, roleId, categories }]
+function configuredGuilds() {
+  return Object.entries(loadState().guilds)
+    .filter(([, cfg]) => cfg && cfg.channelId)
+    .map(([guildId]) => ({ guildId, ...getGuildConfig(guildId) }));
+}
+
+// BattleTag vinculado a un usuario de Discord, o null si no vinculó ninguno.
+function getLinkedPlayer(userId) {
+  return loadState().players[userId] || null;
+}
+
+function setLinkedPlayer(userId, player) {
+  const state = loadState();
+  const players = { ...state.players };
+  if (player) players[userId] = player;
+  else delete players[userId];
+  saveState({ ...state, players });
+}
+
+module.exports = {
+  loadState,
+  saveState,
+  getLang,
+  setLang,
+  getGuildConfig,
+  setGuildConfig,
+  configuredGuilds,
+  getLinkedPlayer,
+  setLinkedPlayer,
+  DEFAULT_LANG,
+};
