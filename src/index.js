@@ -308,6 +308,24 @@ client.once(Events.ClientReady, (c) => {
 
 const commands = new Map(require('./commands').map((c) => [c.data.name, c]));
 
+// Cooldown por usuario y comando, para que nadie sature el bot ni las fuentes externas.
+// Los comandos que descargan páginas o consultan perfiles esperan más que los livianos.
+const HEAVY_COMMANDS = new Set(['parche', 'tienda', 'cambios', 'perfil', 'rangos', 'comparar', 'meta', 'vincular']);
+const cooldowns = new Map();
+
+function cooldownLeft(userId, commandName) {
+  const waitMs = HEAVY_COMMANDS.has(commandName) ? 5000 : 2000;
+  const key = `${userId}:${commandName}`;
+  const now = Date.now();
+  const last = cooldowns.get(key) || 0;
+  if (now - last < waitMs) return Math.ceil((waitMs - (now - last)) / 1000);
+  cooldowns.set(key, now);
+  if (cooldowns.size > 5000) {
+    for (const [k, time] of cooldowns) if (now - time > 60000) cooldowns.delete(k);
+  }
+  return 0;
+}
+
 client.on(Events.InteractionCreate, async (interaction) => {
   // Autocompletado de nombres (héroes, mapas)
   if (interaction.isAutocomplete()) {
@@ -321,6 +339,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
 
   if (!interaction.isChatInputCommand()) return;
+
+  const wait = cooldownLeft(interaction.user.id, interaction.commandName);
+  if (wait > 0) {
+    await interaction.reply({
+      content: tx(getLang(interaction.guildId)).cooldown(wait),
+      ephemeral: true,
+    });
+    return;
+  }
 
   // Comandos de consulta (/heroe, /mapa, /modo, /random)
   const command = commands.get(interaction.commandName);

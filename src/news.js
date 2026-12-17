@@ -1,4 +1,5 @@
 const cheerio = require('cheerio');
+const { cached } = require('./cache');
 
 // Blizzard publica las noticias en español latino (es-mx) e inglés (en-us),
 // igual que las notas de parche. El idioma sale de la configuración del servidor.
@@ -21,10 +22,13 @@ const SEASON_RE = /\b(season|temporada)\s+\d+\b|\bmidcycle\b|mitad de (la )?(tem
 // Los IDs de noticia son los mismos en ambos idiomas, así que no se reanuncia nada al cambiar de idioma.
 async function fetchNews(lang = 'es') {
   const url = NEWS_URLS[lang] || NEWS_URLS.es;
-  const res = await fetch(url, { headers: headers(lang) });
-  if (!res.ok) throw new Error(`HTTP ${res.status} al leer las noticias`);
+  const html = await cached(`news:${lang}`, 10 * 60 * 1000, async () => {
+    const res = await fetch(url, { headers: headers(lang), signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status} al leer las noticias`);
+    return res.text();
+  });
 
-  const $ = cheerio.load(await res.text());
+  const $ = cheerio.load(html);
   const items = [];
   const seen = new Set();
 

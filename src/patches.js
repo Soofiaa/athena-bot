@@ -1,4 +1,5 @@
 const cheerio = require('cheerio');
+const { cached } = require('./cache');
 
 // Blizzard publica las notas en español latino (es-mx) e inglés (en-us).
 // El idioma sale de la configuración del servidor (/idioma); por defecto, español.
@@ -16,13 +17,25 @@ const headers = (lang) => ({
   'Accept-Language': lang === 'en' ? 'en-US,en;q=0.9' : 'es-MX,es;q=0.9',
 });
 
-// Descarga la página de notas en el idioma pedido y devuelve los parches, del más nuevo al más antiguo.
+const CACHE_TTL_MS = 10 * 60 * 1000;
+
+// Descarga la página de notas (cacheada 10 min por idioma) y la devuelve parseada.
+async function loadPatchPage(lang) {
+  const html = await cached(`patches:${lang}`, CACHE_TTL_MS, async () => {
+    const res = await fetch(patchNotesUrl(lang), {
+      headers: headers(lang),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status} al leer las notas de parche`);
+    return res.text();
+  });
+  return cheerio.load(html);
+}
+
+// Devuelve los parches en el idioma pedido, del más nuevo al más antiguo.
 async function fetchPatches(lang = 'es') {
   const url = patchNotesUrl(lang);
-  const res = await fetch(url, { headers: headers(lang) });
-  if (!res.ok) throw new Error(`HTTP ${res.status} al leer las notas de parche`);
-
-  const $ = cheerio.load(await res.text());
+  const $ = await loadPatchPage(lang);
   const patches = [];
 
   $('div.PatchNotes-patch').each((_, el) => {
@@ -92,10 +105,7 @@ const normalizeName = (s) =>
 // (5 vs 5, 6 vs 6, Estadio...), o null si no aparece en ninguno.
 async function fetchHeroChanges(lang, heroName) {
   const url = patchNotesUrl(lang);
-  const res = await fetch(url, { headers: headers(lang) });
-  if (!res.ok) throw new Error(`HTTP ${res.status} al leer las notas de parche`);
-
-  const $ = cheerio.load(await res.text());
+  const $ = await loadPatchPage(lang);
   const wanted = normalizeName(heroName);
 
   for (const el of $('div.PatchNotes-patch').toArray()) {

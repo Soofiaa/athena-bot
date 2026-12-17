@@ -294,6 +294,7 @@ const TEXT = {
     catPatches: 'parches',
     catShop: 'tienda',
     catNews: 'noticias',
+    cooldown: (sec) => `⏳ Espera ${sec} segundo${sec === 1 ? '' : 's'} antes de usar ese comando de nuevo.`,
   },
   en: {
     apiDown: '⚠️ The Overwatch data API (OverFast) is not responding. Hero, profile and stats commands may fail until it recovers.',
@@ -397,6 +398,7 @@ const TEXT = {
     catPatches: 'patches',
     catShop: 'shop',
     catNews: 'news',
+    cooldown: (sec) => `⏳ Wait ${sec} second${sec === 1 ? '' : 's'} before using that command again.`,
   },
 };
 

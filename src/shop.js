@@ -1,4 +1,5 @@
 const cheerio = require('cheerio');
+const { cached } = require('./cache');
 const { tx } = require('./locale');
 
 const SHOP_URL = 'https://itemshop.gg/overwatch';
@@ -12,12 +13,15 @@ const HEADERS = {
 
 const CURRENCY_LABEL = { coins: 'monedas', credits: 'créditos' };
 
-// Descarga la tienda y devuelve las secciones con sus artículos.
+// Descarga la tienda (cacheada 10 min) y devuelve las secciones con sus artículos.
 async function fetchShop() {
-  const res = await fetch(SHOP_URL, { headers: HEADERS });
-  if (!res.ok) throw new Error(`HTTP ${res.status} al leer la tienda`);
+  const html = await cached('shop', 10 * 60 * 1000, async () => {
+    const res = await fetch(SHOP_URL, { headers: HEADERS, signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status} al leer la tienda`);
+    return res.text();
+  });
 
-  const $ = cheerio.load(await res.text());
+  const $ = cheerio.load(html);
   const sections = [];
 
   $('h2').each((_, h2) => {
