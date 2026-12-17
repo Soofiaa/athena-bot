@@ -1,84 +1,80 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Condiciones del Servicio - Athena Bot</title><style>
-*{box-sizing:border-box} body{margin:0;font-family:var(--font);color:var(--text);background:var(--grad);min-height:100vh}
-main{max-width:880px;margin:0 auto;padding:20px 18px 40px}
-.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}
-.top nav a{color:var(--text);text-decoration:none;font-weight:600;margin-right:14px;font-size:14px}
-.lang button{border:1px solid var(--border);background:#fff;border-radius:99px;padding:5px 12px;cursor:pointer;font-weight:700;color:var(--muted)}
-.lang button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
-[data-lang="en"]{display:none!important} body.en [data-lang="es"]{display:none!important} body.en [data-lang="en"]{display:revert!important}
-.card{background:#fff;border-radius:20px;box-shadow:0 12px 34px rgba(30,20,40,.10);padding:34px 26px;text-align:center;margin-bottom:18px}
-.logo{width:96px;height:96px;border-radius:50%;object-fit:cover}
-h1{font-family:var(--font-title);font-size:40px;margin:14px 0 6px} h2{font-family:var(--font-title);font-size:24px;margin:26px 0 12px}
-.frase{color:var(--muted);font-size:17px;max-width:560px;margin:8px auto}
-.chips{margin:14px 0}.chip{display:inline-block;border:1px solid var(--border);background:#fff;border-radius:99px;padding:5px 12px;margin:3px;font-size:13px;font-weight:600}
-.invite{display:inline-block;background:var(--accent);color:var(--on-accent);text-decoration:none;font-weight:800;padding:13px 28px;border-radius:99px;margin-top:10px}
-.links{margin-top:14px}.links a{color:var(--accent);font-weight:700;text-decoration:none;margin:0 8px}
-.mods{display:grid;grid-template-columns:1fr 1fr;gap:14px} @media(max-width:640px){.mods{grid-template-columns:1fr}}
-.mod{background:#fff;border-radius:16px;box-shadow:0 6px 20px rgba(30,20,40,.07);padding:20px}
-.mod h3{margin:0 0 6px;font-size:17px}.mod p{color:var(--muted);margin:0 0 10px;line-height:1.5}
-code{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:2px 7px;font-size:13px}
-.cmds{display:grid;grid-template-columns:1fr 1fr;gap:12px} @media(max-width:640px){.cmds{grid-template-columns:1fr}}
-.cmd{background:#fff;border-radius:14px;box-shadow:0 4px 16px rgba(30,20,40,.06);padding:14px 16px}
-.cmd p{color:var(--muted);margin:6px 0 0;line-height:1.45}
-.promise{background:#fff;border-left:5px solid var(--accent);border-radius:14px;padding:18px 20px;box-shadow:0 6px 20px rgba(30,20,40,.07);line-height:1.55}
-.prose{background:#fff;border-radius:20px;box-shadow:0 12px 34px rgba(30,20,40,.10);padding:30px 28px;line-height:1.65}
-.prose h1{font-size:32px}.prose h2{font-size:21px}
-footer{text-align:center;color:var(--muted);font-size:13px;margin-top:26px;line-height:1.8}
-footer a{color:var(--accent);text-decoration:none;font-weight:600}
-:root{--bg:#eef2ff;--grad:linear-gradient(160deg,#dbeafe,#eef2ff);--text:#131a33;--muted:#54648f;--accent:#0891b2;--on-accent:#fff;--border:#d3ddf7;--font:system-ui,sans-serif;--font-title:system-ui,sans-serif}body{background:linear-gradient(160deg,#0A0F1E,#121A30)!important;color:#E8ECF6!important}
-.card,.hero,main{background:#0E1530!important;color:#E8ECF6!important;border:1px solid #26335A!important}
-h1,h2,h3{color:#F2F3F5!important;text-transform:uppercase;letter-spacing:.04em}
-a{color:#FFC15E}.invite{background:#F99E1A!important;color:#0A0F1E!important}
-.ghost{border-color:#F99E1A!important;color:#F99E1A!important;background:transparent!important}
-.cmd,.step,.module{background:#121A30!important;color:#E8ECF6!important;border:1px solid #26335A}
-footer{color:#A9B4D0!important}body{background:#0A0F1E!important;color:#E8ECF6!important}
-.card,.hero,main{background:#0E1530!important;color:#E8ECF6!important}
-h1,h2,h3{color:#E8ECF6!important} a{color:#F99E1A}
-.invite{background:#F99E1A!important;color:#0A0F1E!important}
-.ghost{border-color:#F99E1A!important;color:#F99E1A!important;background:transparent!important}
-.cmd,.step,.module{background:#0E1530!important;color:#E8ECF6!important}</style></head><body><main><div class="top" style="justify-content:flex-end"><div class="lang"><button data-l="es" onclick="setLang('es')">ES</button> <button data-l="en" onclick="setLang('en')">EN</button></div></div><div class="prose">
-
-<div class="top-bar">
-    <a href="index.html" class="back-link" data-i18n="back">← Volver al inicio</a>
-    <div class="lang-switch es" id="lang-switch" onclick="toggleLang()" title="Cambiar idioma / Switch language">
-        <div class="lang-slider"></div>
-        <span class="lang-option" data-lang-opt="es">ES</span>
-        <span class="lang-option" data-lang-opt="en">EN</span>
-    </div>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Condiciones del Servicio - Athena Bot</title>
+<meta name="robots" content="index,follow">
+<meta name="theme-color" content="#0A0F1E">
+<link rel="icon" href="assets/athena-512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="doc.css">
+</head>
+<body data-title-es="Condiciones del Servicio - Athena Bot" data-title-en="Terms of Service - Athena Bot">
+<header>
+<div class="wrap bar">
+<a class="brand" href="index.html" style="text-decoration:none;color:inherit"><img src="assets/athena-512.png" width="48" height="48" alt=""><span>Athena</span></a>
+<nav>
+<a href="index.html"><span data-lang="es">Inicio</span><span data-lang="en">Home</span></a><a href="manual.html"><span data-lang="es">Manual</span><span data-lang="en">Manual</span></a><a href="privacy.html"><span data-lang="es">Privacidad</span><span data-lang="en">Privacy</span></a><a href="terms.html" aria-current="page"><span data-lang="es">Términos</span><span data-lang="en">Terms</span></a>
+<div class="lang" role="group" aria-label="Idioma / Language">
+<button type="button" data-set="es" aria-pressed="true">ES</button>
+<button type="button" data-set="en" aria-pressed="false">EN</button>
 </div>
+</nav>
+</div>
+</header>
+<main class="doc-wrap">
+<article class="doc">
+<h1 data-lang="es">Condiciones del Servicio</h1>
+<h1 data-lang="en">Terms of Service</h1>
+        <span class="updated" data-lang="es">Última actualización: 31 de octubre de 2026</span>
+<span class="updated" data-lang="en">Last updated: October 31, 2026</span>
 
-<div class="container">
-    <div class="card">
-        <h1 data-i18n="title">Condiciones del Servicio</h1>
-        <span class="updated" data-i18n="updated">Última actualización: 31 de octubre de 2026</span>
+        <p data-lang="es">Bienvenido a <strong>Athena Bot</strong> ("el Bot"). Al invitar al Bot a tu servidor de Discord o utilizar sus comandos, aceptas los presentes Términos de Servicio.</p>
+<p data-lang="en">Welcome to <strong>Athena Bot</strong> ("the Bot"). By inviting the Bot to your Discord server or using its commands, you accept these Terms of Service.</p>
 
-        <p data-i18n="intro">Bienvenido a <strong>Athena Bot</strong> ("el Bot"). Al invitar al Bot a tu servidor de Discord o utilizar sus comandos, aceptas los presentes Términos de Servicio.</p>
+        <h2 data-lang="es">1. Descripción del Servicio</h2>
+<h2 data-lang="en">1. Description of the Service</h2>
+        <p data-lang="es">El Bot es una herramienta de código abierto para Discord que proporciona información sobre Overwatch (notas de parche, estado de la tienda, fichas de héroes, mapas, modos, perfiles de jugador y estadísticas públicas) utilizando fuentes públicas como la API OverFast y Blizzard Entertainment.</p>
+<p data-lang="en">The Bot is an open-source Discord tool that provides information about Overwatch (patch notes, shop status, hero pages, maps, modes, player profiles and public stats) using public sources such as the OverFast API and Blizzard Entertainment.</p>
 
-        <h2 data-i18n="s1-title">1. Descripción del Servicio</h2>
-        <p data-i18n="s1-body">El Bot es una herramienta de código abierto para Discord que proporciona información sobre Overwatch (notas de parche, estado de la tienda, fichas de héroes, mapas, modos, perfiles de jugador y estadísticas públicas) utilizando fuentes públicas como la API OverFast y Blizzard Entertainment.</p>
-
-        <h2 data-i18n="s2-title">2. Uso y Conducta</h2>
+        <h2 data-lang="es">2. Uso y Conducta</h2>
+<h2 data-lang="en">2. Use and Conduct</h2>
         <ul>
-            <li data-i18n="s2-1">El uso del Bot es gratuito.</li>
-            <li data-i18n="s2-2">No está permitido utilizar el Bot para actividades ilícitas, acoso, flood o abusar de las limitaciones de velocidad (<em>rate limits</em>) de las APIs externas.</li>
-            <li data-i18n="s2-3">El desarrollador se reserva el derecho de revocar el acceso al Bot o restringir su uso en cualquier servidor que incumpla estas normas.</li>
+            <li data-lang="es">El uso del Bot es gratuito.</li>
+<li data-lang="en">Using the Bot is free.</li>
+            <li data-lang="es">No está permitido utilizar el Bot para actividades ilícitas, acoso, flood o abusar de las limitaciones de velocidad (<em>rate limits</em>) de las APIs externas.</li>
+<li data-lang="en">It is not allowed to use the Bot for illegal activity, harassment, flooding, or to abuse the <em>rate limits</em> of external APIs.</li>
+            <li data-lang="es">El desarrollador se reserva el derecho de revocar el acceso al Bot o restringir su uso en cualquier servidor que incumpla estas normas.</li>
+<li data-lang="en">The developer reserves the right to revoke the Bot's access or restrict its use on any server that breaks these rules.</li>
         </ul>
 
-        <h2 data-i18n="s3-title">3. Disponibilidad y Limitación de Responsabilidad</h2>
+        <h2 data-lang="es">3. Disponibilidad y Limitación de Responsabilidad</h2>
+<h2 data-lang="en">3. Availability and Limitation of Liability</h2>
         <ul>
-            <li data-i18n="s3-1">El Bot se proporciona "tal cual", sin garantías de disponibilidad continua.</li>
-            <li data-i18n="s3-2">Al depender de APIs de terceros (como OverFast API) y de fuentes web externas (Blizzard Entertainment), el Bot puede sufrir interrupciones o fallos si dichas fuentes cambian o dejan de responder.</li>
-            <li data-i18n="s3-3">El desarrollador no asume responsabilidad por errores en los datos mostrados, pérdida de información o interrupciones del servicio.</li>
+            <li data-lang="es">El Bot se proporciona "tal cual", sin garantías de disponibilidad continua.</li>
+<li data-lang="en">The Bot is provided "as is", with no guarantee of continuous availability.</li>
+            <li data-lang="es">Al depender de APIs de terceros (como OverFast API) y de fuentes web externas (Blizzard Entertainment), el Bot puede sufrir interrupciones o fallos si dichas fuentes cambian o dejan de responder.</li>
+<li data-lang="en">Because it relies on third-party APIs (such as the OverFast API) and external web sources (Blizzard Entertainment), the Bot may suffer interruptions or failures if those sources change or stop responding.</li>
+            <li data-lang="es">El desarrollador no asume responsabilidad por errores en los datos mostrados, pérdida de información o interrupciones del servicio.</li>
+<li data-lang="en">The developer accepts no responsibility for errors in the data shown, loss of information or service interruptions.</li>
         </ul>
 
-        <h2 data-i18n="s4-title">4. Modificaciones</h2>
-        <p data-i18n="s4-body">Estas condiciones pueden actualizarse en cualquier momento. El uso continuado del Bot tras los cambios implica la aceptación de los mismos.</p>
-    </div>
+        <h2 data-lang="es">4. Modificaciones</h2>
+<h2 data-lang="en">4. Changes</h2>
+        <p data-lang="es">Estas condiciones pueden actualizarse en cualquier momento. El uso continuado del Bot tras los cambios implica la aceptación de los mismos.</p>
+<p data-lang="en">These terms may be updated at any time. Continued use of the Bot after changes means you accept them.</p>
+</article>
+</main>
+<footer>
+<div class="wrap">
+<span data-lang="es">Bot de comunidad, no afiliado a Blizzard Entertainment.</span><span data-lang="en">Community bot, not affiliated with Blizzard Entertainment.</span>
+<span><a href="privacy.html"><span data-lang="es">Privacidad</span><span data-lang="en">Privacy</span></a> · <a href="terms.html"><span data-lang="es">Términos</span><span data-lang="en">Terms</span></a></span>
 </div>
-
-
-</div><footer><span data-lang="es">Bot de comunidad, no afiliado a Blizzard Entertainment.</span><span data-lang="en">Community bot, not affiliated with Blizzard Entertainment.</span><br><a href="privacy.html"><span data-lang="es">Privacidad</span><span data-lang="en">Privacy</span></a> · <a href="terms.html"><span data-lang="es">Términos</span><span data-lang="en">Terms</span></a></footer></main><script>
-function setLang(l){document.body.classList.toggle('en',l==='en');document.documentElement.lang=l;document.querySelectorAll('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===l));try{localStorage.setItem('lang',l)}catch(e){}}
-setLang((()=>{try{return localStorage.getItem('lang')||'es'}catch(e){return 'es'}})());
-</script></body></html>
+</footer>
+<script src="doc.js" defer></script>
+</body>
+</html>

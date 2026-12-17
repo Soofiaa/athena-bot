@@ -1,0 +1,24 @@
+/* Páginas de documento: manual, privacidad y términos */
+html[lang="es"] [data-lang="en"]:not(button),html[lang="en"] [data-lang="es"]:not(button){display:none!important}
+.doc-wrap{max-width:880px;margin:0 auto;padding:56px 24px 72px}
+.doc{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:clamp(24px,4vw,44px);line-height:1.65}
+.doc h1{margin:0 0 12px}
+.doc h2{margin:36px 0 12px}
+.doc p,.doc li{color:var(--text)}
+.doc p{margin:0 0 14px}
+.doc ul{padding-left:22px;margin:0 0 14px}
+.doc li{margin-bottom:8px}
+.doc a{color:var(--ac)}.doc a:hover{color:var(--ac-hi)}
+.doc code{border-radius:4px;padding:2px 8px;font:500 14px 'Courier New',monospace}
+.doc .updated,.doc .muted{display:block;color:var(--muted);font-size:14px;margin:0 0 20px}
+.doc .cmds{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:12px 0 8px}
+.doc .cmd{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:14px 16px}
+.doc .cmd p{margin:8px 0 0;color:var(--muted);font-size:15px;line-height:1.45}
+nav>a[aria-current=page]{color:var(--text);border-bottom:2px solid var(--ac);padding-bottom:2px}
+@media (max-width:560px){.doc-wrap{padding:32px 16px 48px}}
+:root{--ac:var(--accent);--ac-hi:var(--accent-hi)}
+.doc h1,.doc h2{font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;letter-spacing:.02em}
+.doc h1{font-size:clamp(38px,5vw,56px);line-height:1}
+.doc h2{font-size:clamp(24px,3vw,30px)}
+.doc .cmd code{background:var(--bg);color:var(--accent-hi)}
+.doc code{background:var(--bg);color:var(--accent-hi)}
