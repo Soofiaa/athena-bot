@@ -13,83 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<style>
-:root{--bg:#0A0F1E;--surface:#121A30;--band:#0E1530;--line:#1E2A4D;--border:#26335A;--border2:#3A4B7D;--text:#E8ECF6;--muted:#A9B4D0;--accent:#F99E1A;--accent-hi:#FFC15E}
-*{box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 'Inter',system-ui,sans-serif}
-a{color:var(--accent)}a:hover{color:var(--accent-hi)}
-button{font-family:inherit;cursor:pointer}
-a:focus-visible,button:focus-visible{outline:2px solid var(--accent-hi);outline-offset:3px}
-.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
-.cond{font-family:'Barlow Condensed',sans-serif;text-transform:uppercase}
-h1,h2,h3{margin:0}
-h2{font:700 clamp(32px,4.5vw,48px)/1.05 'Barlow Condensed',sans-serif;text-transform:uppercase}
-header{border-bottom:1px solid var(--line)}
-.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding-top:16px;padding-bottom:16px}
-.brand{display:flex;align-items:center;gap:12px}
-.brand img{width:48px;height:48px;border-radius:50%;display:block;background:var(--surface)}
-.brand span{font:700 28px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase}
-nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;font-size:15px}
-nav>a{color:var(--muted);text-decoration:none}nav>a:hover{color:var(--text)}
-.lang{display:flex;border:1px solid var(--border2);border-radius:999px;padding:3px;gap:2px}
-.lang button{min-width:44px;min-height:36px;border:0;border-radius:999px;font:600 14px 'Inter',sans-serif;background:transparent;color:var(--text)}
-.lang button[aria-pressed=true],.pills button[aria-pressed=true]{background:var(--accent);color:var(--bg)}
-.hero{display:flex;flex-wrap:wrap;align-items:center;gap:56px;padding-top:72px;padding-bottom:64px}
-.hero-l{flex:1 1 420px;min-width:0;display:flex;flex-direction:column;gap:24px}
-.hero-r{flex:1 1 440px;min-width:0;display:flex;flex-direction:column;gap:14px}
-.eyebrow{display:flex;align-items:center;gap:12px;font:600 15px/1 'Barlow Condensed',sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
-.eyebrow i{display:block;width:30px;height:6px;background:var(--accent);transform:skewX(-30deg)}
-h1{font:700 clamp(46px,7vw,80px)/.98 'Barlow Condensed',sans-serif;text-transform:uppercase;letter-spacing:.01em}
-.sub{margin:0;font-size:18px;line-height:1.55;color:var(--muted);max-width:520px}
-.ctas{display:flex;flex-wrap:wrap;gap:12px}
-.btn{display:inline-flex;align-items:center;min-height:52px;padding:0 32px;text-decoration:none;font:700 19px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;text-transform:uppercase}
-.btn.primary{background:var(--accent);color:var(--bg);clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,14px 100%,0 calc(100% - 14px))}
-.btn.primary:hover{background:var(--accent-hi);color:var(--bg)}
-.btn.ghost{border:2px solid var(--border2);border-radius:2px;color:var(--text)}
-.btn.ghost:hover{border-color:var(--muted);color:var(--text)}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chips span{border:1px solid var(--border);border-radius:999px;padding:6px 14px;font-size:13px;color:var(--muted)}
-.pills{display:flex;flex-wrap:wrap;gap:8px}
-.pills button{min-height:44px;padding:0 18px;border-radius:2px;font:600 15px 'Inter',sans-serif;background:transparent;color:var(--text);border:1px solid var(--border2)}
-.pills button[aria-pressed=true]{border-color:var(--accent)}
-.discord{background:#313338;border:1px solid var(--border);border-radius:8px;padding:18px;display:flex;flex-direction:column;gap:14px}
-.d-head{display:flex;align-items:center;gap:12px}
-.d-head img{width:40px;height:40px;border-radius:50%;border:2px solid var(--accent);background:var(--bg)}
-.d-head b{font-weight:600;color:#F2F3F5}
-.tag{background:#4752C4;color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:3px;letter-spacing:.04em}
-.d-head small{font-size:12px;color:#B5BAC1}
-.embed{background:#2B2D31;border-left:4px solid var(--accent);border-radius:4px;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
-.embed .t{font-weight:700;font-size:16px;color:#F2F3F5}
-.embed .n{display:block;font-weight:600;font-size:14px;color:#F2F3F5}
-.embed .x{display:block;font-size:14px;color:#DBDEE1}
-.embed .f{font-size:12px;color:#B5BAC1}
-.note{font-size:13px;color:var(--muted)}
-section.block{border-top:1px solid var(--line)}
-section.block .wrap{padding-top:72px;padding-bottom:72px;display:flex;flex-direction:column;gap:28px}
-section.band{background:var(--band);border-bottom:1px solid var(--line)}
-.row{display:flex;flex-wrap:wrap;gap:16px}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:6px}
-.step{flex:1 1 260px;min-width:0;padding:28px;display:flex;flex-direction:column;gap:12px}
-.step .num{font:700 56px/1 'Barlow Condensed',sans-serif;color:var(--accent)}
-.step h3,.trust h3{font:700 28px/1.1 'Barlow Condensed',sans-serif;text-transform:uppercase}
-.step p,.trust p{margin:0;font-size:15px;color:var(--muted)}
-code{background:var(--bg);color:var(--accent);border-radius:4px;padding:4px 10px;font:500 15px 'Courier New',monospace;align-self:flex-start}
-.cmd{flex:0 1 calc(50% - 8px);min-width:300px;padding:18px 20px;display:flex;flex-direction:column;gap:10px}
-.cmd code{font-size:16px}
-.cmd span{font-size:15px;color:var(--muted)}
-.lead{margin:0;color:var(--muted);max-width:560px}
-.trusts{display:flex;flex-wrap:wrap;gap:32px}
-.trust{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:12px}
-.trust .ic{width:52px;height:52px;border-radius:6px;background:var(--surface);border:1px solid var(--border);display:flex;align-items:center;justify-content:center}
-.trust h3{font-size:26px}
-.final{display:flex;flex-direction:column;align-items:center;gap:28px;text-align:center;padding-top:80px;padding-bottom:80px}
-.final h2{font-size:clamp(36px,5.5vw,64px);line-height:1}
-.final .btn{min-height:56px;padding:0 40px;font-size:21px}
-footer{border-top:1px solid var(--line)}
-footer .wrap{padding-top:28px;padding-bottom:40px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:13px;color:var(--muted)}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
-.bar{position:relative}.brand{position:absolute;left:50%;transform:translateX(-50%)}nav{margin-left:auto}@media(max-width:640px){.brand{position:static;transform:none}}</style>
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
@@ -99,6 +23,7 @@ footer .wrap{padding-top:28px;padding-bottom:40px;display:flex;flex-wrap:wrap;al
 <nav>
 <a href="#pasos" data-t="nav1">Cómo funciona</a>
 <a href="#comandos" data-t="nav2">Comandos</a>
+<a href="manual.html" data-t="nav3">Manual</a>
 <div class="lang" role="group" aria-label="Idioma" data-a="langLabel">
 <button type="button" data-lang="es" aria-pressed="true">ES</button>
 <button type="button" data-lang="en" aria-pressed="false">EN</button>
@@ -174,114 +99,6 @@ footer .wrap{padding-top:28px;padding-bottom:40px;display:flex;flex-wrap:wrap;al
 </div>
 </footer>
 
-<script>
-(function () {
-  var I = {
-    es: {
-      nav1: 'Cómo funciona', nav2: 'Comandos', nav3: 'Manual', langLabel: 'Idioma', tabsLabel: 'Ejemplos de avisos', catLabel: 'Categorías de comandos',
-      eyebrow: 'Bot de Discord para Overwatch', h1: 'El parche de Overwatch, directo a tu Discord.',
-      sub: 'Notas de parche, tienda y estadísticas de Overwatch en tu servidor, en español o inglés.',
-      cta1: 'Invitar a Discord', cta2: 'Manual de uso', today: 'Hoy', mockNote: 'Vista de ejemplo: el contenido es ilustrativo.',
-      stepsH: 'Tres pasos y listo', s1t: 'Invita', s1d: 'Elige tu servidor y autoriza a Athena.', s2t: 'Configura', s2d: 'Elige el canal de avisos, el idioma y las categorías.', s3t: 'Listo', s3d: 'Los avisos llegan solos, sin duplicados.',
-      cmdH: 'Comandos', cmdSub: '14 comandos, agrupados por lo que hacen.',
-      trustH: 'Lo que Athena promete', r1t: 'Tu idioma', r1d: 'Los avisos salen en el idioma que elegiste para el servidor.', r2t: 'Tus categorías', r2d: 'Solo recibes las categorías que activaste en /configurar.', r3t: 'Sin duplicados', r3d: 'Cada aviso se publica una sola vez.',
-      ctaH: 'Súmala a tu servidor', legal: 'Bot de comunidad, no afiliado a Blizzard Entertainment.', privacy: 'Privacidad', terms: 'Términos',
-      title: 'Athena — Bot de Discord para Overwatch', desc: 'Notas de parche, tienda y estadísticas de Overwatch en tu Discord, en español o inglés.',
-      chips: ['14 comandos', 'ES / EN', 'Avisos automáticos'],
-      tabs: { patch: 'Parche', shop: 'Tienda', meta: 'Meta' },
-      embeds: {
-        patch: { title: 'Notas del parche', rows: [['Tracer', 'Ajustes al arma y a la recarga.'], ['Mercy', 'Ajustes a la resurrección.'], ['General', 'Correcciones de errores y estabilidad.']], foot: 'Publicado solo, una vez, en tu canal de avisos.' },
-        shop: { title: 'Tienda de hoy', rows: [['Destacado', 'Lote de temporada con skin y extras.'], ['Diario', 'Rotación de objetos individuales.'], ['Aviso', 'Se publica cuando la tienda cambia.']], foot: 'Categoría: tienda' },
-        meta: { title: 'Meta actual', rows: [['Selección', 'Los héroes más elegidos por rol.'], ['Victorias', 'Los héroes que más ganan.'], ['Baneos', 'Los héroes más vetados.']], foot: 'Comando: /meta' }
-      },
-      cats: { srv: 'Avisos y servidor', ply: 'Jugador', gam: 'Juego' },
-      cmds: {
-        srv: [['/parche', 'Notas del último parche, en tu idioma.'], ['/cambios', 'Cambios de un héroe en el parche más reciente que lo menciona.'], ['/tienda', 'La tienda actual de Overwatch.'], ['/noticias', 'Noticias de temporada y mitad de ciclo.'], ['/configurar', 'Canal de avisos, idioma y categorías del servidor.']],
-        ply: [['/vincular', 'Vincula tu BattleTag.'], ['/perfil', 'Tu perfil de Overwatch.'], ['/rangos', 'Tus rangos por rol.'], ['/comparar', 'Compara tu perfil con otro jugador.']],
-        gam: [['/mapa', 'Información de un mapa.'], ['/lore', 'Historia de un héroe.'], ['/random', 'Un héroe al azar.'], ['/trivia', 'Trivia de Overwatch.'], ['/meta', 'El meta actual.']]
-      }
-    },
-    en: {
-      nav1: 'How it works', nav2: 'Commands', nav3: 'Manual', langLabel: 'Language', tabsLabel: 'Alert examples', catLabel: 'Command categories',
-      eyebrow: 'Discord bot for Overwatch', h1: 'Overwatch patches, straight to your Discord.',
-      sub: 'Patch notes, shop and Overwatch stats in your server, in Spanish or English.',
-      cta1: 'Add to Discord', cta2: 'User manual', today: 'Today', mockNote: 'Example view: the content is illustrative.',
-      stepsH: 'Three steps and done', s1t: 'Invite', s1d: 'Pick your server and authorize Athena.', s2t: 'Set up', s2d: 'Choose the alerts channel, language and categories.', s3t: 'Done', s3d: 'Alerts arrive on their own, without duplicates.',
-      cmdH: 'Commands', cmdSub: '14 commands, grouped by what they do.',
-      trustH: 'What Athena promises', r1t: 'Your language', r1d: 'Alerts go out in the language you chose for the server.', r2t: 'Your categories', r2d: 'You only get the categories you turned on in /configurar.', r3t: 'No duplicates', r3d: 'Each alert is posted only once.',
-      ctaH: 'Add her to your server', legal: 'Community bot, not affiliated with Blizzard Entertainment.', privacy: 'Privacy', terms: 'Terms',
-      title: 'Athena — Discord bot for Overwatch', desc: 'Overwatch patch notes, shop and stats in your Discord, in Spanish or English.',
-      chips: ['14 commands', 'ES / EN', 'Auto announcements'],
-      tabs: { patch: 'Patch', shop: 'Shop', meta: 'Meta' },
-      embeds: {
-        patch: { title: 'Patch notes', rows: [['Tracer', 'Weapon and reload adjustments.'], ['Mercy', 'Resurrect adjustments.'], ['General', 'Bug fixes and stability.']], foot: 'Posted on its own, once, in your alerts channel.' },
-        shop: { title: "Today's shop", rows: [['Featured', 'Seasonal bundle with a skin and extras.'], ['Daily', 'Rotation of individual items.'], ['Notice', 'Posted when the shop changes.']], foot: 'Category: shop' },
-        meta: { title: 'Current meta', rows: [['Pick rate', 'Most picked heroes by role.'], ['Win rate', 'Heroes that win the most.'], ['Bans', 'Most banned heroes.']], foot: 'Command: /meta' }
-      },
-      cats: { srv: 'Alerts and server', ply: 'Player', gam: 'Game' },
-      cmds: {
-        srv: [['/parche', 'Latest patch notes, in your language.'], ['/cambios', "A hero's changes in the most recent patch that mentions them."], ['/tienda', 'The current Overwatch shop.'], ['/noticias', 'Season and mid-season news.'], ['/configurar', 'Alerts channel, language and categories for the server.']],
-        ply: [['/vincular', 'Link your BattleTag.'], ['/perfil', 'Your Overwatch profile.'], ['/rangos', 'Your ranks by role.'], ['/comparar', 'Compare your profile with another player.']],
-        gam: [['/mapa', 'Info on a map.'], ['/lore', "A hero's backstory."], ['/random', 'A random hero.'], ['/trivia', 'Overwatch trivia.'], ['/meta', 'The current meta.']]
-      }
-    }
-  };
-  var state = { lang: 'es', tab: 'patch', cat: 'srv' };
-  try { var saved = localStorage.getItem('athena-lang'); if (saved === 'es' || saved === 'en') state.lang = saved; } catch (e) {}
-
-  var $ = function (s, r) { return (r || document).querySelector(s); };
-  var all = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
-  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
-
-  function pills(host, map, current, key) {
-    host.textContent = '';
-    Object.keys(map).forEach(function (id) {
-      var b = el('button', null, map[id]);
-      b.type = 'button';
-      b.setAttribute('aria-pressed', String(id === current));
-      b.addEventListener('click', function () { state[key] = id; render(); });
-      host.appendChild(b);
-    });
-  }
-
-  function render() {
-    var t = I[state.lang];
-    document.documentElement.lang = state.lang;
-    document.title = t.title;
-    var md = $('meta[name=description]'); if (md) md.setAttribute('content', t.desc);
-    all('[data-t]').forEach(function (n) { n.textContent = t[n.getAttribute('data-t')]; });
-    all('[data-a]').forEach(function (n) { n.setAttribute('aria-label', t[n.getAttribute('data-a')]); });
-    all('[data-lang]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === state.lang)); });
-
-    var chips = $('#chips'); chips.textContent = '';
-    t.chips.forEach(function (c) { chips.appendChild(el('span', null, c)); });
-
-    pills($('#heroTabs'), t.tabs, state.tab, 'tab');
-    var e = t.embeds[state.tab], box = $('#embed'); box.textContent = '';
-    box.appendChild(el('span', 't', e.title));
-    e.rows.forEach(function (r) {
-      var d = el('div'); d.appendChild(el('span', 'n', r[0])); d.appendChild(el('span', 'x', r[1])); box.appendChild(d);
-    });
-    box.appendChild(el('span', 'f', e.foot));
-
-    var catLabels = {};
-    Object.keys(t.cats).forEach(function (k) { catLabels[k] = t.cats[k] + ' · ' + t.cmds[k].length; });
-    pills($('#cats'), catLabels, state.cat, 'cat');
-    var list = $('#cmds'); list.textContent = '';
-    t.cmds[state.cat].forEach(function (c) {
-      var card = el('div', 'card cmd'); card.appendChild(el('code', null, c[0])); card.appendChild(el('span', null, c[1])); list.appendChild(card);
-    });
-  }
-
-  all('[data-lang]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      state.lang = b.getAttribute('data-lang');
-      try { localStorage.setItem('athena-lang', state.lang); } catch (e) {}
-      render();
-    });
-  });
-  render();
-})();
-</script>
+<script src="script.js" defer></script>
 </body>
 </html>
