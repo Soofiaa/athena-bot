@@ -45,7 +45,24 @@
         a { color: var(--accent); }
         code { background: #0b0f17; padding: 0.15rem 0.45rem; border-radius: 4px; font-family: monospace; color: var(--accent); font-size: 0.9rem; border: 1px solid var(--border); }
     </style>
-</head>
+<style>
+:root{--bg:#0b0e1a;--surface:#141a30;--text:#eef2ff;--muted:#9fb0d8;--accent:#22d3ee;--on-accent:#06202b;--border:#26315c;--font:system-ui,sans-serif;--font-title:system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font)}
+main{max-width:760px;margin:0 auto;padding:28px 20px 40px}
+.top{display:flex;justify-content:space-between;align-items:center}
+.lang button{background:var(--surface);color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:5px 12px;cursor:pointer}
+.lang button.on{color:var(--on-accent);background:var(--accent);border-color:var(--accent)}
+[data-lang="en"]{display:none!important}body.en [data-lang="en"]{display:revert!important}body.en [data-lang="es"]{display:none!important}
+.hero{text-align:center;padding:36px 0 8px}.logo{width:96px;height:96px;border-radius:50%;background:var(--surface);border:1px solid var(--border);margin:0 auto;display:flex;align-items:center;justify-content:center;font-size:40px}
+h1{font-family:var(--font-title);font-size:42px;margin:16px 0 6px}.frase{color:var(--muted);font-size:18px;margin:0 auto;max-width:520px}
+.chips{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:20px 0}.chip{border:1px solid var(--border);border-radius:999px;padding:5px 13px;color:var(--muted);font-size:14px}
+.invite{display:inline-block;background:var(--accent);color:var(--on-accent);text-decoration:none;font-weight:700;border-radius:10px;padding:13px 30px;font-size:17px}
+.links{margin-top:18px;display:flex;gap:18px;justify-content:center}.links a{color:var(--muted)}
+h2{margin:36px 0 12px}.cmds{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:560px){.cmds{grid-template-columns:1fr}}
+.cmd{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px}.cmd code{color:var(--accent);font-weight:700}.cmd p{margin:5px 0 0;color:var(--muted);font-size:14px}
+footer{margin-top:40px;text-align:center;color:var(--muted);font-size:14px}footer a{color:var(--muted)}
+.prose{line-height:1.65}.prose h2{margin-top:28px}
+</style></head>
 <body>
 
 <div class="top-bar">
