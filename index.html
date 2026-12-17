@@ -272,11 +272,11 @@
         <div class="grid">
             <div class="card">
                 <h3 data-i18n="f1-title">🔔 Avisos Automáticos</h3>
-                <p data-i18n="f1-desc">Publica automáticamente en tu canal las nuevas notas de parche de Blizzard, noticias de temporada y artículos nuevos de la tienda.</p>
+                <p data-i18n="f1-desc">Publica automáticamente en tu canal las nuevas notas de parche de Blizzard, noticias de temporada y artículos nuevos de la tienda, en el idioma de tu servidor y con las categorías que elijas en /configurar.</p>
             </div>
             <div class="card">
                 <h3 data-i18n="f2-title">👤 Perfiles y Rangos</h3>
-                <p data-i18n="f2-desc">Consulta el perfil competitivo de cualquier jugador (BattleTag) con rangos por rol, KDA, victorias y héroes más usados.</p>
+                <p data-i18n="f2-desc">Consulta el perfil competitivo de cualquier jugador (BattleTag) con rangos por rol, KDA, victorias y héroes más usados. Vincula tu BattleTag con /vincular y compara perfiles con /comparar.</p>
             </div>
             <div class="card">
                 <h3 data-i18n="f3-title">🌍 Bilingüe (ES / EN)</h3>
@@ -294,7 +294,11 @@
             <h4 data-i18n="cat1">📰 Noticias y Tienda</h4>
             <div class="cmd-item">
                 <code onclick="copyCmd('/parche')">/parche</code>
-                <span class="cmd-desc" data-i18n="cmd-patch">Muestra la última nota de parche de Overwatch.</span>
+                <span class="cmd-desc" data-i18n="cmd-patch">Muestra la última nota de parche de Overwatch, en el idioma de tu servidor.</span>
+            </div>
+            <div class="cmd-item">
+                <code onclick="copyCmd('/cambios')">/cambios</code>
+                <span class="cmd-desc" data-i18n="cmd-changes">Qué cambió de un héroe en el parche más reciente que lo menciona.</span>
             </div>
             <div class="cmd-item">
                 <code onclick="copyCmd('/tienda')">/tienda</code>
@@ -321,6 +325,10 @@
                 <span class="cmd-desc" data-i18n="cmd-mode">Explicación de modos de juego y lista de mapas compatibles.</span>
             </div>
             <div class="cmd-item">
+                <code onclick="copyCmd('/lore')">/lore</code>
+                <span class="cmd-desc" data-i18n="cmd-lore">Historia y biografía completa de un héroe.</span>
+            </div>
+            <div class="cmd-item">
                 <code onclick="copyCmd('/trivia')">/trivia</code>
                 <span class="cmd-desc" data-i18n="cmd-trivia">Pregunta interactiva de opción múltiple sobre héroes de Overwatch.</span>
             </div>
@@ -337,6 +345,14 @@
                 <span class="cmd-desc" data-i18n="cmd-ranks">Rangos competitivos de un jugador por rol.</span>
             </div>
             <div class="cmd-item">
+                <code onclick="copyCmd('/vincular')">/vincular</code>
+                <span class="cmd-desc" data-i18n="cmd-link">Vincula tu BattleTag para usar /perfil y /rangos sin escribirlo.</span>
+            </div>
+            <div class="cmd-item">
+                <code onclick="copyCmd('/comparar')">/comparar</code>
+                <span class="cmd-desc" data-i18n="cmd-compare">Compara dos jugadores: rango, victorias, KDA y héroe más usado.</span>
+            </div>
+            <div class="cmd-item">
                 <code onclick="copyCmd('/meta')">/meta</code>
                 <span class="cmd-desc" data-i18n="cmd-meta">Estadísticas de meta en Europa (selección, victorias, baneos).</span>
             </div>
@@ -347,6 +363,10 @@
             <div class="cmd-item">
                 <code onclick="copyCmd('/comp')">/comp</code>
                 <span class="cmd-desc" data-i18n="cmd-comp">Sugiere una composición de equipo equilibrada (1 tanque, 2 daño, 2 apoyo).</span>
+            </div>
+            <div class="cmd-item">
+                <code onclick="copyCmd('/configurar')">/configurar</code>
+                <span class="cmd-desc" data-i18n="cmd-config">Canal de avisos, rol a mencionar y categorías por servidor (administradores).</span>
             </div>
             <div class="cmd-item">
                 <code onclick="copyCmd('/idioma')">/idioma</code>
@@ -377,9 +397,9 @@
             "btn-commands": "Comandos",
             "feat-title": "Características Principales",
             "f1-title": "🔔 Avisos Automáticos",
-            "f1-desc": "Publica automáticamente en tu canal las nuevas notas de parche de Blizzard, noticias de temporada y artículos nuevos de la tienda.",
+            "f1-desc": "Publica automáticamente en tu canal las nuevas notas de parche de Blizzard, noticias de temporada y artículos nuevos de la tienda, en el idioma de tu servidor y con las categorías que elijas en /configurar.",
             "f2-title": "👤 Perfiles y Rangos",
-            "f2-desc": "Consulta el perfil competitivo de cualquier jugador (BattleTag) con rangos por rol, KDA, victorias y héroes más usados.",
+            "f2-desc": "Consulta el perfil competitivo de cualquier jugador (BattleTag) con rangos por rol, KDA, victorias y héroes más usados. Vincula tu BattleTag con /vincular y compara perfiles con /comparar. Vincula tu BattleTag con /vincular y compara perfiles con /comparar.",
             "f3-title": "🌍 Bilingüe (ES / EN)",
             "f3-desc": "Configura fácilmente el idioma preferido de tu servidor entre Español e Inglés usando el comando <code onclick=\"copyCmd('/idioma')\">/idioma</code>.",
             "f4-title": "📊 Meta y Estrategia",
@@ -389,7 +409,8 @@
             "cat2": "🎮 Información del Juego",
             "cat3": "📊 Perfiles y Competitivo",
             "cat4": "⚙️ Estrategia y Utilidad",
-            "cmd-patch": "Muestra la última nota de parche de Overwatch.",
+            "cmd-patch": "Muestra la última nota de parche de Overwatch, en el idioma de tu servidor.",
+            "cmd-changes": "Qué cambió de un héroe en el parche más reciente que lo menciona.",
             "cmd-shop": "Consulta la tienda semanal actual y packs con imágenes.",
             "cmd-hero": "Ficha completa de un héroe (rol, vida, origen, habilidades y perks).",
             "cmd-random": "Elige un héroe al azar, opcionalmente filtrado por rol.",
@@ -398,8 +419,12 @@
             "cmd-profile": "Perfil público de jugador con estadísticas y héroes principales.",
             "cmd-ranks": "Rangos competitivos de un jugador por rol.",
             "cmd-comp": "Sugiere una composición de equipo equilibrada (1 tanque, 2 daño, 2 apoyo).",
+            "cmd-lore": "Historia y biografía completa de un héroe.",
             "cmd-trivia": "Pregunta interactiva de opción múltiple sobre héroes de Overwatch.",
+            "cmd-link": "Vincula tu BattleTag para usar /perfil y /rangos sin escribirlo.",
+            "cmd-compare": "Compara dos jugadores: rango, victorias, KDA y héroe más usado.",
             "cmd-meta": "Estadísticas de meta en Europa (selección, victorias, baneos).",
+            "cmd-config": "Canal de avisos, rol a mencionar y categorías por servidor (administradores).",
             "cmd-lang": "Configura el idioma del bot en tu servidor (Español / English).",
             "open-title": "Código Abierto y Transparente",
             "open-desc": "Este proyecto es 100% open source bajo la licencia MIT. Puedes revisar el código, desplegarlo por tu cuenta usando Docker o contribuir en nuestro repositorio oficial en GitHub.",
@@ -416,9 +441,9 @@
             "btn-commands": "Commands",
             "feat-title": "Key Features",
             "f1-title": "🔔 Automated Alerts",
-            "f1-desc": "Automatically posts new Blizzard patch notes, seasonal news, and shop items directly to your channel.",
+            "f1-desc": "Automatically posts new Blizzard patch notes, seasonal news, and shop items to your channel, in your server's language and with the categories you pick in /configurar.",
             "f2-title": "👤 Profiles & Ranks",
-            "f2-desc": "Check competitive profiles for any player (BattleTag) with role ranks, KDA, winrates, and most played heroes.",
+            "f2-desc": "Check competitive profiles for any player (BattleTag) with role ranks, KDA, winrates, and most played heroes. Link your BattleTag with /vincular and compare profiles with /comparar.",
             "f3-title": "🌍 Bilingual (ES / EN)",
             "f3-desc": "Easily configure your server's preferred language between English and Spanish using the <code onclick=\"copyCmd('/idioma')\">/idioma</code> command.",
             "f4-title": "📊 Meta & Strategy",
@@ -428,7 +453,8 @@
             "cat2": "🎮 Game Info",
             "cat3": "📊 Profiles & Competitive",
             "cat4": "⚙️ Strategy & Utility",
-            "cmd-patch": "Shows the latest Overwatch patch notes.",
+            "cmd-patch": "Shows the latest Overwatch patch notes, in your server's language.",
+            "cmd-changes": "What changed for a hero in the most recent patch that mentions them.",
             "cmd-shop": "Inspects the current weekly shop and bundles with images.",
             "cmd-hero": "Full hero dossier (role, health, origin, abilities & perks).",
             "cmd-random": "Picks a random hero, optionally filtered by role.",
@@ -437,8 +463,12 @@
             "cmd-profile": "Public player profile with stats and top heroes.",
             "cmd-ranks": "Player competitive ranks per role.",
             "cmd-comp": "Suggests a balanced team composition (1 tank, 2 damage, 2 support).",
+            "cmd-lore": "Full hero story and biography.",
             "cmd-trivia": "Interactive multiple-choice trivia about Overwatch heroes.",
+            "cmd-link": "Link your BattleTag so /perfil and /rangos work without typing it.",
+            "cmd-compare": "Compare two players: rank, winrate, KDA and most played hero.",
             "cmd-meta": "Europe meta stats (pickrate, winrate, banrate).",
+            "cmd-config": "Announcement channel, role to mention and categories per server (admins).",
             "cmd-lang": "Configure bot language in your server (English / Español).",
             "open-title": "Open Source & Transparent",
             "open-desc": "This project is 100% open source under the MIT license. You can inspect the code, self-host via Docker, or contribute on GitHub.",

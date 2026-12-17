@@ -59,14 +59,14 @@
 <div class="container">
     <div class="card">
         <h1 data-i18n="title">Política de Privacidad</h1>
-        <span class="updated" data-i18n="updated">Última actualización: 31 de octubre de 2026</span>
+        <span class="updated" data-i18n="updated">Última actualización: 17 de diciembre de 2026</span>
 
         <p data-i18n="intro">Esta Política de Privacidad describe cómo <strong>Athena Bot</strong> recopila, utiliza y almacena la información cuando se utiliza en Discord.</p>
 
         <h2 data-i18n="s1-title">1. Información que Recopilamos</h2>
         <ul>
             <li data-i18n="s1-1"><strong>Datos de Discord:</strong> El Bot procesa identificadores de mensajes, canales e interacciones necesarios para responder a los comandos de barra (<code>/</code>) y enviar avisos automáticos configurados.</li>
-            <li data-i18n="s1-2"><strong>Estado y Configuración:</strong> El Bot almacena datos técnicos internos (identificadores de parches ya notificados, artículos de la tienda previamente enviados y preferencias de idioma por servidor) en un archivo de estado local (<code>data/state.json</code>).</li>
+            <li data-i18n="s1-2"><strong>Estado y Configuración:</strong> El Bot almacena datos técnicos internos (identificadores de parches ya notificados, artículos de la tienda previamente enviados y preferencias de idioma y configuración de avisos por servidor —canal, rol y categorías— y el BattleTag que cada usuario vincule voluntariamente con <code>/vincular</code>, que puede eliminar en cualquier momento con <code>/vincular quitar</code>) en un archivo de estado local (<code>data/state.json</code>).</li>
             <li data-i18n="s1-3"><strong>Datos de Overwatch:</strong> Al consultar perfiles mediante comandos como <code>/perfil</code> o <code>/rangos</code>, el Bot consulta la API pública OverFast. No almacenamos historiales privados de jugadores.</li>
         </ul>
 
@@ -75,7 +75,7 @@
         <ul>
             <li data-i18n="s2-1">Enviar notificaciones automáticas de parches, noticias de temporada y novedades de la tienda al canal configurado.</li>
             <li data-i18n="s2-2">Responder a las consultas interactivas de los usuarios.</li>
-            <li data-i18n="s2-3">Mantener la configuración de idioma del servidor.</li>
+            <li data-i18n="s2-3">Mantener la configuración de idioma y de avisos del servidor, y el BattleTag vinculado de cada usuario.</li>
         </ul>
 
         <h2 data-i18n="s3-title">3. Almacenamiento y Seguridad</h2>
@@ -91,17 +91,17 @@ const T = {
     es: {
         back: "← Volver al inicio",
         title: "Política de Privacidad",
-        updated: "Última actualización: 31 de octubre de 2026",
+        updated: "Última actualización: 17 de diciembre de 2026",
         intro: "Esta Política de Privacidad describe cómo <strong>Athena Bot</strong> recopila, utiliza y almacena la información cuando se utiliza en Discord.",
         "s1-title": "1. Información que Recopilamos",
         "s1-1": "<strong>Datos de Discord:</strong> El Bot procesa identificadores de mensajes, canales e interacciones necesarios para responder a los comandos de barra (<code>/</code>) y enviar avisos automáticos configurados.",
-        "s1-2": "<strong>Estado y Configuración:</strong> El Bot almacena datos técnicos internos (identificadores de parches ya notificados, artículos de la tienda previamente enviados y preferencias de idioma por servidor) en un archivo de estado local (<code>data/state.json</code>).",
+        "s1-2": "<strong>Estado y Configuración:</strong> El Bot almacena datos técnicos internos (identificadores de parches ya notificados, artículos de la tienda previamente enviados y preferencias de idioma y configuración de avisos por servidor —canal, rol y categorías— y el BattleTag que cada usuario vincule voluntariamente con <code>/vincular</code>, que puede eliminar en cualquier momento con <code>/vincular quitar</code>) en un archivo de estado local (<code>data/state.json</code>).",
         "s1-3": "<strong>Datos de Overwatch:</strong> Al consultar perfiles mediante comandos como <code>/perfil</code> o <code>/rangos</code>, el Bot consulta la API pública OverFast. No almacenamos historiales privados de jugadores.",
         "s2-title": "2. Uso de la Información",
         "s2-intro": "La información recopilada se utiliza exclusivamente para:",
         "s2-1": "Enviar notificaciones automáticas de parches, noticias de temporada y novedades de la tienda al canal configurado.",
         "s2-2": "Responder a las consultas interactivas de los usuarios.",
-        "s2-3": "Mantener la configuración de idioma del servidor.",
+        "s2-3": "Mantener la configuración de idioma y de avisos del servidor, y el BattleTag vinculado de cada usuario.",
         "s3-title": "3. Almacenamiento y Seguridad",
         "s3-body": "Los datos técnicos se almacenan localmente en el servidor o contenedor donde se ejecuta el Bot. El código fuente es público y de código abierto (<em>open source</em>), por lo que cualquier usuario puede inspeccionar cómo se manejan los datos.",
         "s4-title": "4. Contacto",
@@ -110,17 +110,17 @@ const T = {
     en: {
         back: "← Back to home",
         title: "Privacy Policy",
-        updated: "Last updated: October 31, 2026",
+        updated: "Last updated: December 17, 2026",
         intro: "This Privacy Policy describes how <strong>Athena Bot</strong> collects, uses and stores information when used on Discord.",
         "s1-title": "1. Information We Collect",
         "s1-1": "<strong>Discord Data:</strong> The Bot processes message, channel, and interaction identifiers needed to respond to slash commands (<code>/</code>) and send configured automatic alerts.",
-        "s1-2": "<strong>State & Configuration:</strong> The Bot stores internal technical data (IDs of already-notified patches, previously sent shop items, and per-server language preferences) in a local state file (<code>data/state.json</code>).",
+        "s1-2": "<strong>State & Configuration:</strong> The Bot stores internal technical data (IDs of already-notified patches, previously sent shop items, and per-server language preferences and announcement settings —channel, role and categories— and the BattleTag each user voluntarily links with <code>/vincular</code>, removable at any time with <code>/vincular quitar</code>) in a local state file (<code>data/state.json</code>).",
         "s1-3": "<strong>Overwatch Data:</strong> When looking up profiles via commands like <code>/perfil</code> or <code>/rangos</code>, the Bot queries the public OverFast API. We do not store private player histories.",
         "s2-title": "2. How We Use Information",
         "s2-intro": "The collected information is used exclusively to:",
         "s2-1": "Send automatic notifications about patches, season news and shop updates to the configured channel.",
         "s2-2": "Respond to interactive user commands.",
-        "s2-3": "Maintain the server language setting.",
+        "s2-3": "Maintain the server language and announcement configuration, and each user's linked BattleTag.",
         "s3-title": "3. Storage & Security",
         "s3-body": "Technical data is stored locally on the server or container where the Bot runs. The source code is public and open source, so any user can inspect how data is handled.",
         "s4-title": "4. Contact",
