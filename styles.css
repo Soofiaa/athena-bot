@@ -19,12 +19,12 @@ nav>a{color:var(--muted);text-decoration:none}nav>a:hover{color:var(--text)}
 .lang{display:flex;border:1px solid var(--border2);border-radius:999px;padding:3px;gap:2px}
 .lang button{min-width:44px;min-height:36px;border:0;border-radius:999px;font:600 14px 'Inter',sans-serif;background:transparent;color:var(--text)}
 .lang button[aria-pressed=true],.pills button[aria-pressed=true]{background:var(--accent);color:var(--bg)}
-.hero{display:flex;flex-wrap:wrap;align-items:center;gap:56px;padding-top:72px;padding-bottom:64px}
+.hero{display:flex;flex-wrap:wrap;align-items:center;gap:56px;padding-top:80px;padding-bottom:72px}
 .hero-l{flex:1 1 420px;min-width:0;display:flex;flex-direction:column;gap:24px}
 .hero-r{flex:1 1 440px;min-width:0;display:flex;flex-direction:column;gap:14px}
 .eyebrow{display:flex;align-items:center;gap:12px;font:600 15px/1 'Barlow Condensed',sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
 .eyebrow i{display:block;width:30px;height:6px;background:var(--accent);transform:skewX(-30deg)}
-h1{font:700 clamp(46px,7vw,80px)/.98 'Barlow Condensed',sans-serif;text-transform:uppercase;letter-spacing:.01em}
+h1{font:700 clamp(44px,5.6vw,72px)/.98 'Barlow Condensed',sans-serif;text-transform:uppercase;letter-spacing:.01em}
 .sub{margin:0;font-size:18px;line-height:1.55;color:var(--muted);max-width:520px}
 .ctas{display:flex;flex-wrap:wrap;gap:12px}
 .btn{display:inline-flex;align-items:center;min-height:52px;padding:0 32px;text-decoration:none;font:700 19px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;text-transform:uppercase}
