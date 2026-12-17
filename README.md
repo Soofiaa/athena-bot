@@ -1,22 +1,69 @@
-# Bot de Overwatch para Discord
+# Athena — Bot de Discord para Overwatch
 
-Avisa en un canal cuando Blizzard publica notas de parche nuevas y responde al comando `/parche` con la última nota.
+![Athena](assets/athena-logo.svg)
 
-Además de los avisos de parches, incluye la tienda y consultas de Overwatch con datos de la [API OverFast](https://overfast-api.tekrop.fr):
+Bot público de Discord para Overwatch: avisa parches, tienda y noticias
+en el idioma de cada servidor (español latinoamericano o inglés, desde
+las fuentes oficiales de Blizzard), y responde consultas de héroes,
+mapas, perfiles, rangos y meta. Sin avisos duplicados.
 
+**Bot de comunidad, no afiliado a Blizzard Entertainment.**
+*Community bot, not affiliated with Blizzard Entertainment.*
+
+- 🌐 Sitio y manual: https://soofiaa.github.io/athena-bot/
+- ➕ Invitar a tu servidor: https://discord.com/oauth2/authorize?client_id=1564012426653868124
+- 📖 Manual de uso: https://soofiaa.github.io/athena-bot/manual.html
+- 🔒 Privacidad: https://soofiaa.github.io/athena-bot/privacy.html
+- 📄 Términos: https://soofiaa.github.io/athena-bot/terms.html
+
+La invitación es solo a servidor (no a usuario) y pide permisos mínimos:
+ver canales, enviar mensajes, insertar enlaces y usar comandos de barra
+diagonal.
+
+## Avisos automáticos
+
+Cada 30 minutos revisa las fuentes oficiales y anuncia una sola vez por
+servidor, en su idioma:
+
+- **Parches**: notas oficiales de Blizzard (es-mx para servidores en
+  español, en-us para servidores en inglés).
+- **Tienda**: rotación actual con imágenes.
+- **Noticias**: temporadas y eventos de mitad de ciclo.
+
+Con `/configurar` cada servidor elige canal de avisos, rol opcional a
+mencionar (nunca `@everyone`) y qué categorías recibir.
+
+## Comandos
+
+- `/parche`: última nota de parche oficial, en el idioma del servidor.
+- `/cambios`: qué cambió de un héroe en el parche más reciente que lo menciona.
+- `/tienda`: tienda actual con imágenes.
+- `/noticias`: últimas noticias y temporadas.
 - `/heroe`: ficha de un héroe (rol, vida, origen, historia, habilidades y perks).
-- `/random`: héroe al azar, opcionalmente de un rol.
+- `/lore`: historia y datos de un héroe.
 - `/mapa` y `/modo`: mapas, ubicación y modos de juego.
-- `/perfil` y `/rangos`: perfil público de un jugador (BattleTag, p. ej. `Nombre#1234`), con rangos, estadísticas y héroes más usados.
+- `/random`: héroe al azar, opcionalmente de un rol.
 - `/comp`: composición sugerida (1 tanque, 2 daño, 2 apoyo). Es una regla sencilla, no un análisis estadístico.
 - `/trivia`: pregunta de opción múltiple generada con datos de los héroes.
 - `/meta`: héroes más elegidos, con más victorias o más baneados (competitivo o partida rápida, opcionalmente por rol). Usa cifras de Blizzard para la región Europa y todos los rangos, sin ajustar por rango ni mapa.
-- `/tienda`: tienda actual con imágenes.
-- `/cambios`: qué cambió de un héroe en el parche más reciente que lo menciona.
-- `/vincular`: guarda tu BattleTag para usar `/perfil` y `/rangos` sin escribirlo.
+- `/vincular`: guarda tu BattleTag para usar `/perfil` y `/rangos` sin escribirlo (`/vincular quitar` lo borra).
+- `/perfil` y `/rangos`: perfil público de un jugador (BattleTag, p. ej. `Nombre#1234`), con rangos por rol, estadísticas y héroes más usados.
 - `/comparar`: compara dos jugadores (rango, victorias, KDA, héroe más usado).
-- `/configurar` (administradores): canal de avisos, rol a mencionar y categorías (parches, tienda, noticias) por servidor. Sin configurar, los avisos van al canal del `.env`.
+- `/configurar` (administradores): canal de avisos, rol a mencionar y categorías (parches, tienda, noticias) por servidor.
 - `/idioma` (administradores): idioma del bot por servidor (español latino o inglés), incluidos parches y noticias oficiales.
+
+Los datos de héroes, mapas y perfiles vienen de la
+[API OverFast](https://overfast-api.tekrop.fr), con caché y límite de
+peticiones por persona para que el bot no se caiga.
+
+## Privacidad
+
+Athena **no lee el contenido de los mensajes**: solo procesa
+identificadores de canales e interacciones para responder comandos y
+enviar los avisos configurados. Guarda la configuración de cada servidor
+y el BattleTag de quien se vincula. **Al expulsar el bot de un servidor,
+los ajustes de ese servidor se borran de inmediato.** Detalle en la
+[política de privacidad](https://soofiaa.github.io/athena-bot/privacy.html).
 
 ## Requisitos
 
@@ -32,9 +79,9 @@ Además de los avisos de parches, incluye la tienda y consultas de Overwatch con
 2. Copia `.env.example` como `.env` y completa los valores:
    - `DISCORD_TOKEN`: en el portal, Bot > Reset Token.
    - `CLIENT_ID`: en el portal, General Information > Application ID.
-   - `CHANNEL_ID`: clic derecho en el canal > Copiar ID (activa el modo desarrollador en Ajustes de Discord).
+   - `CHANNEL_ID`: clic derecho en el canal > Copiar ID (activa el modo desarrollador en Ajustes de Discord). Es el canal de avisos por defecto si un servidor no usa `/configurar`.
    - `GUILD_ID` (opcional): ID de tu servidor, para que los comandos aparezcan al instante.
-3. Invita el bot a tu servidor con el scope `bot` y `applications.commands`, y permisos para enviar mensajes y usar embeds.
+3. Invita el bot a tu servidor con los scopes `bot` y `applications.commands`, y permisos para ver canales, enviar mensajes, insertar enlaces y usar comandos de barra diagonal.
 4. Registra los comandos (una sola vez, o cada vez que cambies los comandos):
    ```
    npm run deploy
@@ -44,22 +91,26 @@ Además de los avisos de parches, incluye la tienda y consultas de Overwatch con
    npm start
    ```
 
+Con Docker: `docker compose up -d --build` (incluye healthcheck real:
+el contenedor se marca unhealthy si el bot deja de responder a Discord).
+
 ## Cómo funciona
 
-- Cada `CHECK_INTERVAL_MINUTES` minutos (30 por defecto) lee la página oficial de notas de parche.
-- La primera vez solo guarda los parches actuales, sin publicarlos.
-- Los parches nuevos se envían al canal y su ID se guarda en `data/state.json`, así no se repiten al reiniciar.
-- Si Blizzard cambia el formato de la página, el bot dejará de encontrar parches y lo mostrará en la consola. En ese caso hay que ajustar `src/patches.js`.
+- Cada `CHECK_INTERVAL_MINUTES` minutos (30 por defecto) lee las fuentes oficiales de Blizzard.
+- La primera vez solo guarda lo actual, sin publicarlo.
+- Cada aviso enviado se registra en `data/state.json`, así no se repite al reiniciar.
+- Si Blizzard cambia el formato de su página, el bot dejará de encontrar parches y lo mostrará en la consola. En ese caso hay que ajustar `src/patches.js`.
 
 ## Estructura
 
 ```
-src/index.js            Bot principal: revisión automática, /parche y /tienda
-src/patches.js          Lectura y resumen de la página de Blizzard
+src/index.js            Bot principal: avisos automáticos, /parche, /tienda, /noticias
+src/patches.js          Lectura y resumen de las notas oficiales de Blizzard
 src/shop.js             Lectura de la tienda (itemshop.gg)
 src/api.js              Cliente de la API OverFast, con caché
+src/cache.js            Caché con TTL y deduplicación de peticiones
 src/locale.js           Traducciones de roles, subroles, modos y divisiones
-src/state.js            Guarda avisos enviados, configuración por servidor y BattleTags vinculados
+src/state.js            Avisos enviados, configuración por servidor y BattleTags vinculados
 src/deploy-commands.js  Registra los comandos slash en Discord
-src/commands/           Un archivo por comando de consulta (heroe, mapa, modo, random, perfil, rangos, comp, trivia, meta, lore, cambios, vincular, comparar, configurar, idioma)
+src/commands/           Un archivo por comando de consulta
 ```
