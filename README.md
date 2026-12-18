@@ -33,7 +33,7 @@ servidor, en su idioma:
 Con `/configurar` cada servidor elige canal de avisos, rol opcional a
 mencionar (nunca `@everyone`) y qué categorías recibir.
 
-## Comandos (18)
+## Comandos (19)
 
 - `/parche`: última nota de parche oficial, en el idioma del servidor.
 - `/cambios`: qué cambió de un héroe en el parche más reciente que lo menciona.
@@ -51,6 +51,7 @@ mencionar (nunca `@everyone`) y qué categorías recibir.
 - `/comparar`: compara dos jugadores (rango, victorias, KDA, héroe más usado).
 - `/configurar` (administradores): canal de avisos, rol a mencionar y categorías (parches, tienda, noticias) por servidor.
 - `/idioma` (administradores): idioma del bot por servidor (español latino o inglés), incluidos parches y noticias oficiales.
+- `/overlay`: widget privado para OBS con rango, barra de temporada y últimas 10 partidas detectadas o registradas a mano. Requiere BattleTag vinculado y perfil público; el enlace lleva un token revocable con `/overlay revocar`.
 
 Los datos de héroes, mapas y perfiles vienen de la
 [API OverFast](https://overfast-api.tekrop.fr), con caché y límite de
@@ -61,7 +62,7 @@ peticiones por persona para que el bot no se caiga.
 Athena **no lee el contenido de los mensajes**: solo procesa
 identificadores de canales e interacciones para responder comandos y
 enviar los avisos configurados. Guarda la configuración de cada servidor
-y el BattleTag de quien se vincula. **Al expulsar el bot de un servidor,
+el BattleTag de quien se vincula y, si activa el overlay, su enlace privado y las partidas detectadas o registradas para ese widget. **Al expulsar el bot de un servidor,
 los ajustes de ese servidor se borran de inmediato.** Detalle en la
 [política de privacidad](https://soofiaa.github.io/athena-bot/privacy.html).
 
@@ -111,6 +112,7 @@ src/api.js              Cliente de la API OverFast, con caché
 src/cache.js            Caché con TTL y deduplicación de peticiones
 src/locale.js           Traducciones de roles, subroles, modos y divisiones
 src/state.js            Avisos enviados, configuración por servidor y BattleTags vinculados
+src/overlay.js          Widget privado OBS, detección de partidas y servidor web
 src/deploy-commands.js  Registra los comandos slash en Discord
 src/commands/           Un archivo por comando de consulta
 ```

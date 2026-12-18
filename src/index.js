@@ -17,6 +17,7 @@ const { fetchShop, formatPrice, SHOP_URL, OFFICIAL_SHOP_URL } = require('./shop'
 const { onStatusChange } = require('./api');
 const { fetchNews, isSeasonNews } = require('./news');
 const { tx, numberLocale } = require('./locale');
+const { startOverlayServer, refreshAll } = require('./overlay');
 
 const NEWS_INTERVAL_MS = 6 * 60 * 60 * 1000; // las temporadas no cambian cada 30 min: revisar cada 6 h
 
@@ -326,13 +327,29 @@ client.once(Events.ClientReady, (c) => {
   setInterval(checkPatches, INTERVAL_MS);
   setInterval(checkShop, INTERVAL_MS);
   setInterval(checkSeasons, NEWS_INTERVAL_MS);
+  // Overlay OBS: servidor web privado + lectura periódica de perfiles.
+  // Si una lectura falla, el widget conserva el último dato y el aviso
+  // llega por mensaje directo a la persona, no al stream.
+  startOverlayServer({
+    onFailure: async (record) => {
+      const user = await client.users.fetch(record.userId).catch(() => null);
+      if (user) {
+        await user.send('⚠️ Athena no pudo actualizar tu overlay de OBS. El widget sigue mostrando el último dato conocido; revisa que tu perfil de Overwatch siga público.').catch(() => {});
+      }
+    },
+  });
+  refreshAll().catch((err) => console.error('Error actualizando overlays:', err.message));
+  setInterval(
+    () => refreshAll().catch((err) => console.error('Error actualizando overlays:', err.message)),
+    Number(process.env.OVERLAY_REFRESH_MINUTES || 10) * 60 * 1000
+  );
 });
 
 const commands = new Map(require('./commands').map((c) => [c.data.name, c]));
 
 // Cooldown por usuario y comando, para que nadie sature el bot ni las fuentes externas.
 // Los comandos que descargan páginas o consultan perfiles esperan más que los livianos.
-const HEAVY_COMMANDS = new Set(['parche', 'tienda', 'cambios', 'perfil', 'rangos', 'comparar', 'meta', 'vincular']);
+const HEAVY_COMMANDS = new Set(['parche', 'tienda', 'cambios', 'perfil', 'rangos', 'comparar', 'meta', 'vincular', 'overlay']);
 const cooldowns = new Map();
 
 function cooldownLeft(userId, commandName) {

@@ -1,0 +1,131 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+process.env.OVERLAY_DATA_FILE = `/tmp/athena-overlay-test-${process.pid}.json`;
+const {
+  snapshotFrom,
+  detectMatches,
+  applySnapshot,
+  displayData,
+} = require('../src/overlay');
+
+function snap({ season = 22, general, roles = {}, heroes = {}, ranks = {} }) {
+  const totals = (x = {}) => ({
+    games_played: x.played || 0,
+    games_won: x.won || 0,
+    games_lost: x.lost || 0,
+    time_played: x.time || 0,
+  });
+  return snapshotFrom(
+    {
+      username: 'Nombre',
+      competitive: {
+        pc: {
+          season,
+          tank: ranks.tank || null,
+          damage: ranks.damage || null,
+          support: ranks.support || { division: 'master', tier: 3, rank_icon: 'icon.png' },
+        },
+      },
+    },
+    {
+      general: totals(general),
+      roles: Object.fromEntries(Object.entries(roles).map(([k, v]) => [k, totals(v)])),
+      heroes: Object.fromEntries(Object.entries(heroes).map(([k, v]) => [k, totals(v)])),
+    },
+    'pc'
+  );
+}
+
+function record(snapshot) {
+  return {
+    userId: '1',
+    player: { id: 'Nombre-1234', label: 'Nombre#1234' },
+    platform: 'pc',
+    role: 'support',
+    autoRole: true,
+    token: 'x'.repeat(32),
+    snapshot,
+    matches: [],
+  };
+}
+
+test('detecta una tanda con héroe y resultado por partida', () => {
+  const prev = snap({ general: { played: 10, won: 5, lost: 5 }, heroes: { ana: { played: 5, won: 3, lost: 2, time: 3000 } } });
+  const next = snap({
+    general: { played: 13, won: 7, lost: 6 },
+    roles: { support: { played: 13, won: 7, lost: 6, time: 8000 } },
+    heroes: {
+      ana: { played: 7, won: 5, lost: 2, time: 4200 },
+      kiriko: { played: 1, won: 0, lost: 1, time: 600 },
+    },
+  });
+  const { matches, role } = detectMatches(prev, next);
+  assert.equal(matches.length, 3);
+  assert.deepEqual(matches.map((m) => [m.hero, m.result]), [
+    ['ana', 'win'],
+    ['ana', 'win'],
+    ['kiriko', 'loss'],
+  ]);
+  assert.equal(role, 'support');
+});
+
+test('cambio de héroe muestra el personaje principal, no dos partidas', () => {
+  const prev = snap({ general: { played: 1, won: 0, lost: 1 }, heroes: {} });
+  const next = snap({
+    general: { played: 2, won: 1, lost: 1 },
+    heroes: {
+      ana: { played: 1, won: 1, lost: 0, time: 480 },
+      kiriko: { played: 1, won: 1, lost: 0, time: 180 },
+    },
+  });
+  assert.deepEqual(detectMatches(prev, next).matches.map((m) => m.hero), ['ana']);
+});
+
+test('empate se detecta y no baja el porcentaje', () => {
+  const prev = snap({ general: { played: 2, won: 1, lost: 1 }, heroes: { ana: { played: 2, won: 1, lost: 1, time: 1200 } } });
+  const next = snap({ general: { played: 3, won: 1, lost: 1 }, heroes: { ana: { played: 3, won: 1, lost: 1, time: 1800 } } });
+  const r = record(next);
+  r.matches = [{ hero: 'ana', result: 'draw', pending: false }];
+  assert.equal(detectMatches(prev, next).matches[0].result, 'draw');
+  assert.deepEqual(displayData(r).seasonTotals, { played: 3, won: 1, lost: 1, draws: 1, winrate: 50 });
+});
+
+test('partida manual no se duplica cuando llega la detección automática', () => {
+  const prev = snap({ general: { played: 10, won: 5, lost: 5 }, heroes: { ana: { played: 5, won: 3, lost: 2, time: 3000 } } });
+  const r = record(prev);
+  r.matches = [{ id: 'm1', hero: 'ana', result: 'win', source: 'manual', pending: true }];
+  const next = snap({ general: { played: 11, won: 6, lost: 5 }, heroes: { ana: { played: 6, won: 4, lost: 2, time: 3600 } } });
+  applySnapshot(r, next);
+  assert.equal(r.matches.length, 1);
+  assert.equal(r.matches[0].pending, false);
+});
+
+test('cambio de temporada limpia barra y últimas 10', () => {
+  const r = record(snap({ season: 22, general: { played: 20, won: 11, lost: 9 } }));
+  r.matches = [{ hero: 'ana', result: 'win', pending: false }];
+  const result = applySnapshot(r, snap({ season: 23, general: { played: 0, won: 0, lost: 0 } }));
+  assert.equal(result.reset, true);
+  assert.equal(r.matches.length, 0);
+  assert.equal(displayData(r).seasonTotals.played, 0);
+  assert.equal(displayData(r).emptyCells, 10);
+});
+
+test('últimas 10: la más nueva a la izquierda y vacías a la derecha', () => {
+  const r = record(snap({ general: { played: 4, won: 3, lost: 1 } }));
+  r.matches = [
+    { hero: 'ana', result: 'win', pending: false },
+    { hero: 'dva', result: 'loss', pending: false },
+    { hero: 'tracer', result: 'win', pending: false },
+    { hero: 'kiriko', result: 'win', pending: false },
+  ];
+  const d = displayData(r, { ana: { name: 'Ana' }, dva: { name: 'D.Va' }, tracer: { name: 'Tracer' }, kiriko: { name: 'Kiriko' } });
+  assert.deepEqual(d.last10.map((m) => m.hero), ['kiriko', 'tracer', 'dva', 'ana']);
+  assert.equal(d.emptyCells, 6);
+});
+
+test('sin rango se representa sin emblema oficial', () => {
+  const r = record(snap({ general: { played: 0, won: 0, lost: 0 }, ranks: { support: null } }));
+  // snapshotFrom usa un rango por defecto en este helper; se fuerza el caso real:
+  r.snapshot.ranks.support = null;
+  assert.equal(displayData(r).rank, null);
+});

@@ -7,3 +7,6 @@ services:
     volumes:
       # Guarda data/state.json fuera del contenedor para no repetir avisos al reiniciar
       - ./data:/app/data
+    ports:
+      # Overlay privado para OBS (enlace con token; no publicar el puerto a internet sin HTTPS)
+      - "${OVERLAY_HOST_PORT:-8787}:8787"

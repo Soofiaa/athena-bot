@@ -1,0 +1,506 @@
+const crypto = require('crypto');
+const fs = require('fs');
+const http = require('http');
+const path = require('path');
+const { getHeroes, getPlayerStats, getPlayerSummary } = require('./api');
+const { divisionName, ROLES } = require('./locale');
+
+// Overlay privado para OBS (Fase 1).
+//
+// Datos: OverFast/Blizzard publican el competitivo de la temporada actual
+// (no la carrera completa), así que la barra de temporada sale directo de
+// los totales. Lo que no existe es el historial partida a partida: las
+// últimas 10 se construyen comparando fotos de los totales por héroe.
+// Si varias partidas llegan en una tanda, el orden es aproximado y la
+// persona puede corregirlo a mano (decisión de diseño 2026-12-18).
+const DATA_FILE = process.env.OVERLAY_DATA_FILE || path.join(__dirname, '..', 'data', 'overlay.json');
+const ROLES_LIST = ['tank', 'damage', 'support'];
+const RESULTS = ['win', 'loss', 'draw'];
+
+let storeCache = null;
+let heroesCache = { time: 0, byKey: {} };
+let notifyFailure = null;
+
+function emptyStore() {
+  return { overlays: {} };
+}
+
+function loadStore() {
+  if (storeCache) return storeCache;
+  try {
+    const data = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    storeCache = data && typeof data.overlays === 'object' ? data : emptyStore();
+  } catch {
+    storeCache = emptyStore();
+  }
+  return storeCache;
+}
+
+function saveStore() {
+  const store = loadStore();
+  fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
+  const tmp = `${DATA_FILE}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(store, null, 2));
+  fs.renameSync(tmp, DATA_FILE);
+}
+
+function getOverlay(userId) {
+  return loadStore().overlays[userId] || null;
+}
+
+function findByToken(token) {
+  if (!token || token.length < 20) return null;
+  return Object.values(loadStore().overlays).find((o) => o.token === token) || null;
+}
+
+function deleteOverlay(userId) {
+  const store = loadStore();
+  const existed = Boolean(store.overlays[userId]);
+  delete store.overlays[userId];
+  saveStore();
+  return existed;
+}
+
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+
+function pickTotals(s) {
+  return {
+    played: num(s?.games_played),
+    won: num(s?.games_won),
+    lost: num(s?.games_lost),
+    time: num(s?.time_played),
+  };
+}
+
+// Foto comparable de un jugador: temporada, rangos y totales por rol/héroe.
+function snapshotFrom(summary, stats, platform = 'pc') {
+  const comp = summary?.competitive?.[platform] || {};
+  const heroes = {};
+  for (const [key, s] of Object.entries(stats?.heroes || {})) heroes[key] = pickTotals(s);
+  const roles = {};
+  for (const role of ROLES_LIST) roles[role] = pickTotals(stats?.roles?.[role]);
+  return {
+    season: comp.season ?? null,
+    username: summary?.username || null,
+    ranks: Object.fromEntries(ROLES_LIST.map((r) => [r, comp[r] || null])),
+    general: pickTotals(stats?.general),
+    roles,
+    heroes,
+    at: new Date().toISOString(),
+  };
+}
+
+async function fetchSnapshot(playerId, platform) {
+  const [summary, stats] = await Promise.all([
+    getPlayerSummary(playerId),
+    getPlayerStats(playerId, 'competitive'),
+  ]);
+  return snapshotFrom(summary, stats, platform);
+}
+
+async function heroesByKey() {
+  if (Date.now() - heroesCache.time < 60 * 60 * 1000 && Object.keys(heroesCache.byKey).length) {
+    return heroesCache.byKey;
+  }
+  const heroes = await getHeroes('es');
+  heroesCache = {
+    time: Date.now(),
+    byKey: Object.fromEntries(heroes.map((h) => [h.key, h])),
+  };
+  return heroesCache.byKey;
+}
+
+function newToken() {
+  return crypto.randomBytes(24).toString('base64url');
+}
+
+function createOverlay({ userId, player, platform = 'pc', role = 'support', snapshot }) {
+  const store = loadStore();
+  const previous = store.overlays[userId];
+  const record = {
+    userId,
+    player,
+    platform,
+    role: ROLES_LIST.includes(role) ? role : 'support',
+    autoRole: true,
+    manualRoleAt: null,
+    token: previous?.token || newToken(),
+    createdAt: previous?.createdAt || new Date().toISOString(),
+    snapshot,
+    matches: [],
+    lastError: null,
+    failureNotified: false,
+  };
+  store.overlays[userId] = record;
+  saveStore();
+  return record;
+}
+
+function rotateToken(userId) {
+  const record = getOverlay(userId);
+  if (!record) return null;
+  record.token = newToken();
+  saveStore();
+  return record;
+}
+
+function addManualMatch(userId, hero, result) {
+  const record = getOverlay(userId);
+  if (!record || !RESULTS.includes(result)) return null;
+  const match = {
+    id: crypto.randomUUID(),
+    hero: hero || null,
+    result,
+    source: 'manual',
+    pending: true,
+    at: new Date().toISOString(),
+  };
+  record.matches.push(match);
+  record.matches = record.matches.slice(-50);
+  saveStore();
+  return match;
+}
+
+function undoLastMatch(userId) {
+  const record = getOverlay(userId);
+  if (!record?.matches.length) return null;
+  const removed = record.matches.pop();
+  saveStore();
+  return removed;
+}
+
+// Posición 1 = la más reciente (la de más a la izquierda en el widget).
+function correctMatch(userId, position, patch) {
+  const record = getOverlay(userId);
+  if (!record) return null;
+  const index = record.matches.length - position;
+  if (index < 0 || index >= record.matches.length) return null;
+  if (patch.hero !== undefined) record.matches[index].hero = patch.hero;
+  if (patch.result && RESULTS.includes(patch.result)) record.matches[index].result = patch.result;
+  record.matches[index].source = 'manual';
+  saveStore();
+  return record.matches[index];
+}
+
+function setRole(userId, role) {
+  const record = getOverlay(userId);
+  if (!record) return null;
+  if (role === 'auto') {
+    record.autoRole = true;
+    record.manualRoleAt = null;
+  } else if (ROLES_LIST.includes(role)) {
+    record.role = role;
+    record.autoRole = false;
+    record.manualRoleAt = new Date().toISOString();
+  } else return null;
+  saveStore();
+  return record;
+}
+
+function delta(a, b) {
+  return {
+    played: num(b?.played) - num(a?.played),
+    won: num(b?.won) - num(a?.won),
+    lost: num(b?.lost) - num(a?.lost),
+    time: num(b?.time) - num(a?.time),
+  };
+}
+
+// Convierte la diferencia entre dos fotos en partidas detectadas.
+// El total general manda cuántas partidas fueron; los héroes dicen quién
+// y con qué resultado. Si hubo cambio de héroe, ambos héroes pueden subir
+// en la misma partida: se elige el de más tiempo (personaje principal).
+function detectMatches(prev, next) {
+  const general = delta(prev.general, next.general);
+  if (general.played <= 0) return { matches: [], role: null };
+
+  const draws = Math.max(0, general.played - general.won - general.lost);
+  const slots = [
+    ...Array(Math.max(0, general.won)).fill('win'),
+    ...Array(Math.max(0, general.lost)).fill('loss'),
+    ...Array(draws).fill('draw'),
+  ].slice(0, general.played);
+  while (slots.length < general.played) slots.push('draw');
+
+  const heroDeltas = Object.keys({ ...prev.heroes, ...next.heroes })
+    .map((key) => ({ key, ...delta(prev.heroes[key], next.heroes[key]) }))
+    .filter((h) => h.played > 0 || h.won > 0 || h.lost > 0 || h.time > 0)
+    .sort((a, b) => b.time - a.time);
+
+  const remaining = new Map(heroDeltas.map((h) => [h.key, { ...h }]));
+  const matches = slots.map((result) => {
+    const field = result === 'win' ? 'won' : result === 'loss' ? 'lost' : 'played';
+    const candidates = [...remaining.values()]
+      .filter((h) => h[field] > 0)
+      .sort((a, b) => b.time - a.time || b.played - a.played);
+    const hero = candidates[0] || null;
+    if (hero) {
+      hero.played = Math.max(0, hero.played - 1);
+      if (result === 'win') hero.won = Math.max(0, hero.won - 1);
+      if (result === 'loss') hero.lost = Math.max(0, hero.lost - 1);
+      hero.time = 0; // el tiempo ya se usó para elegir al principal
+    }
+    return { hero: hero?.key || null, result, source: 'auto', pending: false, at: next.at };
+  });
+
+  // Rol autodetectado: el rol cuyas partidas subieron más en la tanda.
+  const roleDeltas = ROLES_LIST
+    .map((role) => ({ role, ...delta(prev.roles[role], next.roles[role]) }))
+    .filter((r) => r.played > 0)
+    .sort((a, b) => b.played - a.played || b.time - a.time);
+  const role = roleDeltas.length && (roleDeltas.length === 1 || roleDeltas[0].played > roleDeltas[1].played)
+    ? roleDeltas[0].role
+    : null;
+
+  return { matches, role };
+}
+
+// Aplica una foto nueva a un overlay guardado. Devuelve qué cambió.
+function applySnapshot(record, next) {
+  const prev = record.snapshot;
+  if (!prev) {
+    record.snapshot = next;
+    return { reset: false, added: 0 };
+  }
+
+  // Cambio de temporada: todo parte de cero (barra y últimas 10).
+  if (next.season != null && prev.season != null && next.season !== prev.season) {
+    record.snapshot = next;
+    record.matches = [];
+    record.lastError = null;
+    record.failureNotified = false;
+    return { reset: true, added: 0 };
+  }
+
+  const { matches, role } = detectMatches(prev, next);
+  let added = 0;
+  for (const detected of matches) {
+    // Una partida registrada a mano no se duplica cuando el automático
+    // la detecta después: se marca como confirmada y se conserva el
+    // personaje que la persona eligió.
+    const pending = record.matches.find(
+      (m) => m.pending && m.result === detected.result && (!detected.hero || !m.hero || m.hero === detected.hero)
+    ) || record.matches.find((m) => m.pending && m.result === detected.result);
+    if (pending) {
+      pending.pending = false;
+      if (!pending.hero) pending.hero = detected.hero;
+    } else {
+      record.matches.push({ id: crypto.randomUUID(), ...detected });
+      added++;
+    }
+  }
+  record.matches = record.matches.slice(-50);
+
+  if (role && record.autoRole) record.role = role;
+  record.snapshot = next;
+  record.lastError = null;
+  record.failureNotified = false;
+  return { reset: false, added };
+}
+
+function displayData(record, heroes = {}) {
+  const snap = record.snapshot || {};
+  const rank = snap.ranks?.[record.role] || null;
+  const pending = record.matches.filter((m) => m.pending);
+  const won = num(snap.general?.won) + pending.filter((m) => m.result === 'win').length;
+  const lost = num(snap.general?.lost) + pending.filter((m) => m.result === 'loss').length;
+  const played = num(snap.general?.played) + pending.length;
+  const draws = Math.max(0, played - won - lost);
+  const decided = won + lost;
+  const last10 = record.matches.slice(-10).reverse().map((m) => ({
+    hero: m.hero,
+    name: heroes[m.hero]?.name || m.hero || '?',
+    portrait: heroes[m.hero]?.portrait || null,
+    result: m.result,
+  }));
+  return {
+    username: snap.username || record.player?.label || '',
+    season: snap.season ?? null,
+    role: record.role,
+    roleLabel: (ROLES[record.role] || record.role).toUpperCase(),
+    rank: rank
+      ? { division: rank.division, tier: rank.tier, label: `${divisionName(rank.division, 'es')} ${rank.tier}`, icon: rank.rank_icon || null }
+      : null,
+    seasonTotals: {
+      played,
+      won,
+      lost,
+      draws,
+      winrate: decided ? Math.round((won / decided) * 100) : null,
+    },
+    last10,
+    emptyCells: Math.max(0, 10 - last10.length),
+    updatedAt: snap.at || null,
+  };
+}
+
+async function refreshOverlay(record) {
+  try {
+    const next = await fetchSnapshot(record.player.id, record.platform);
+    const result = applySnapshot(record, next);
+    saveStore();
+    return result;
+  } catch (err) {
+    // Si los datos dejan de cargar se sigue mostrando el último dato
+    // conocido, sin aviso en el stream; el aviso va a la persona.
+    record.lastError = err.message;
+    const shouldNotify = !record.failureNotified;
+    record.failureNotified = true;
+    saveStore();
+    if (shouldNotify && notifyFailure) {
+      await notifyFailure(record, err).catch(() => {});
+    }
+    return { error: err };
+  }
+}
+
+async function refreshAll() {
+  for (const record of Object.values(loadStore().overlays)) {
+    await refreshOverlay(record);
+  }
+}
+
+function widgetHtml(token) {
+  return `<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="robots" content="noindex">
+<title>Athena Overlay</title>
+<style>
+  *{box-sizing:border-box} html,body{margin:0;background:transparent;overflow:hidden}
+  body{font-family:Arial,Helvetica,sans-serif;color:#fff}
+  #widget{display:flex;align-items:center;gap:12px;width:472px;height:112px;padding:6px}
+  #emblem{width:92px;height:100px;flex:0 0 92px;display:flex;align-items:center;justify-content:center}
+  #emblem img{max-width:92px;max-height:100px;filter:drop-shadow(0 2px 5px rgba(0,0,0,.75))}
+  #emblem .empty{width:72px;height:86px;border:3px solid #6b7280;background:rgba(55,65,81,.55);
+    clip-path:polygon(50% 0,92% 18%,84% 78%,50% 100%,16% 78%,8% 18%);
+    display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800;color:#d1d5db}
+  #main{min-width:0;text-shadow:0 1px 4px rgba(0,0,0,.9),0 0 8px rgba(0,0,0,.55)}
+  #name{font-size:21px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #rank{font-size:19px;font-weight:700;margin:2px 0 7px}
+  #rank small{font-size:10px;letter-spacing:.08em;vertical-align:super;margin-left:5px}
+  #strip{position:relative;width:300px;height:34px;transform:skewX(-14deg);overflow:hidden;background:rgba(0,0,0,.35)}
+  .layer{position:absolute;inset:0;display:flex;transition:opacity .45s ease}
+  .hidden{opacity:0}
+  .cell{position:relative;flex:1;overflow:hidden;border-top:3px solid #4b5563;border-bottom:3px solid #4b5563;background:#232a33}
+  .cell img{width:100%;height:100%;object-fit:cover;display:block;filter:grayscale(55%)}
+  .cell::after{content:"";position:absolute;inset:0}
+  .cell.win{border-color:#35b558}.cell.win::after{background:rgba(47,168,79,.45)}
+  .cell.loss{border-color:#c0453a}.cell.loss::after{background:rgba(192,69,58,.45)}
+  .cell.draw{border-color:#9ca3af}.cell.draw::after{background:rgba(107,114,128,.5)}
+  .cell .unknown{height:100%;display:flex;align-items:center;justify-content:center;font-weight:800}
+  .bar{display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;min-width:0}
+  .bar.win{background:linear-gradient(90deg,#2fa84f,#35b558);justify-content:flex-end;padding-right:9px}
+  .bar.loss{background:linear-gradient(90deg,#c0453a,#a83a31);justify-content:flex-start;padding-left:9px}
+  .bar.draw{background:#6b7280}
+  #winrate{position:absolute;right:-52px;top:3px;font-size:20px;font-weight:800;transform:skewX(14deg)}
+</style></head><body>
+<div id="widget">
+  <div id="emblem"></div>
+  <div id="main">
+    <div id="name"></div>
+    <div id="rank"></div>
+    <div id="strip"><div class="layer" id="matches"></div><div class="layer hidden" id="season"></div><div id="winrate"></div></div>
+  </div>
+</div>
+<script>
+const token=${JSON.stringify(token)};
+let showSeason=false;
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function load(){
+  try{
+    const res=await fetch('/overlay/'+encodeURIComponent(token)+'/data',{cache:'no-store'});
+    if(!res.ok)return;
+    const d=await res.json();
+    document.getElementById('emblem').innerHTML=d.rank&&d.rank.icon
+      ? '<img alt="" src="'+esc(d.rank.icon)+'">'
+      : '<div class="empty">?</div>';
+    document.getElementById('name').textContent=d.username;
+    document.getElementById('rank').innerHTML=esc(d.rank?d.rank.label:'Sin rango')+'<small>'+esc(d.roleLabel)+'</small>';
+    const cells=d.last10.map(m=>'<div class="cell '+m.result+'">'+(m.portrait?'<img alt="'+esc(m.name)+'" src="'+esc(m.portrait)+'">':'<div class="unknown">?</div>')+'</div>').join('')
+      +'<div class="cell"></div>'.repeat(d.emptyCells);
+    document.getElementById('matches').innerHTML=cells;
+    const t=d.seasonTotals,total=Math.max(1,t.won+t.lost+t.draws);
+    document.getElementById('season').innerHTML=
+      '<div class="bar win" style="width:'+(t.won/total*100)+'%">'+t.won+'G</div>'
+      +(t.draws?'<div class="bar draw" style="width:'+(t.draws/total*100)+'%">'+t.draws+'E</div>':'')
+      +'<div class="bar loss" style="width:'+(t.lost/total*100)+'%">'+t.lost+'P</div>';
+    document.getElementById('winrate').textContent=t.winrate==null?'':t.winrate+'%';
+  }catch(e){/* se mantiene el último dato conocido */}
+}
+load();setInterval(load,15000);
+setInterval(()=>{showSeason=!showSeason;
+  document.getElementById('matches').classList.toggle('hidden',showSeason);
+  document.getElementById('season').classList.toggle('hidden',!showSeason);
+  document.getElementById('winrate').style.opacity=showSeason?'1':'0';
+},5000);
+</script></body></html>`;
+}
+
+function startOverlayServer({ port = Number(process.env.OVERLAY_PORT || 8787), host = process.env.OVERLAY_HOST || '0.0.0.0', onFailure } = {}) {
+  notifyFailure = onFailure || null;
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://overlay.local');
+    const match = url.pathname.match(/^\/overlay\/([^/]+)(\/data)?$/);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Robots-Tag', 'noindex');
+    if (url.pathname === '/healthz') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+    if (!match || req.method !== 'GET') {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('No encontrado');
+      return;
+    }
+    const record = findByToken(decodeURIComponent(match[1]));
+    if (!record) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Enlace no válido o revocado');
+      return;
+    }
+    if (match[2]) {
+      const heroes = await heroesByKey().catch(() => heroesCache.byKey);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(displayData(record, heroes)));
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(widgetHtml(record.token));
+  });
+  server.listen(port, host, () => {
+    console.log(`Overlay Athena escuchando en ${host}:${port}`);
+  });
+  return server;
+}
+
+function overlayUrl(record) {
+  const base = (process.env.OVERLAY_PUBLIC_URL || '').replace(/\/$/, '');
+  return base ? `${base}/overlay/${record.token}` : `/overlay/${record.token}`;
+}
+
+module.exports = {
+  ROLES_LIST,
+  RESULTS,
+  loadStore,
+  saveStore,
+  getOverlay,
+  findByToken,
+  deleteOverlay,
+  snapshotFrom,
+  fetchSnapshot,
+  heroesByKey,
+  createOverlay,
+  rotateToken,
+  addManualMatch,
+  undoLastMatch,
+  correctMatch,
+  setRole,
+  detectMatches,
+  applySnapshot,
+  displayData,
+  refreshOverlay,
+  refreshAll,
+  widgetHtml,
+  startOverlayServer,
+  overlayUrl,
+};

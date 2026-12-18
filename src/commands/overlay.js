@@ -1,0 +1,193 @@
+const { SlashCommandBuilder } = require('discord.js');
+const { getHeroes, findByName, suggest } = require('../api');
+const { getLinkedPlayer } = require('../state');
+const {
+  createOverlay,
+  deleteOverlay,
+  fetchSnapshot,
+  getOverlay,
+  addManualMatch,
+  undoLastMatch,
+  correctMatch,
+  setRole,
+  rotateToken,
+  displayData,
+  heroesByKey,
+  overlayUrl,
+} = require('../overlay');
+const { playerErrorMessage } = require('./perfil');
+
+const roleChoices = [
+  { name: 'Tanque', value: 'tank' },
+  { name: 'Daño', value: 'damage' },
+  { name: 'Apoyo', value: 'support' },
+];
+const resultChoices = [
+  { name: 'Ganada', value: 'win' },
+  { name: 'Perdida', value: 'loss' },
+  { name: 'Empate', value: 'draw' },
+];
+const resultLabel = { win: 'ganada', loss: 'perdida', draw: 'empate' };
+
+async function resolveHero(input) {
+  if (!input) return null;
+  const heroes = await getHeroes('es');
+  return findByName(heroes, input) || null;
+}
+
+module.exports = {
+  data: new SlashCommandBuilder()
+    .setName('overlay')
+    .setDescription('Widget privado para OBS con tu rango, temporada y últimas 10 partidas')
+    .addSubcommand((s) => s
+      .setName('activar')
+      .setDescription('Activa tu overlay usando tu BattleTag vinculado')
+      .addStringOption((o) => o.setName('rol').setDescription('Rol inicial del emblema').addChoices(...roleChoices))
+      .addStringOption((o) => o.setName('plataforma').setDescription('Plataforma del rango (por defecto PC)')
+        .addChoices({ name: 'PC', value: 'pc' }, { name: 'Consola', value: 'console' })))
+    .addSubcommand((s) => s.setName('enlace').setDescription('Muestra tu enlace privado para OBS'))
+    .addSubcommand((s) => s
+      .setName('rol')
+      .setDescription('Cambia el rol del emblema al instante o vuelve al automático')
+      .addStringOption((o) => o.setName('rol').setDescription('Rol a mostrar').setRequired(true)
+        .addChoices(...roleChoices, { name: 'Automático', value: 'auto' })))
+    .addSubcommand((s) => s
+      .setName('registrar')
+      .setDescription('Registra una partida a mano para que aparezca al instante')
+      .addStringOption((o) => o.setName('heroe').setDescription('Personaje principal').setRequired(true).setAutocomplete(true))
+      .addStringOption((o) => o.setName('resultado').setDescription('Resultado').setRequired(true).addChoices(...resultChoices)))
+    .addSubcommand((s) => s
+      .setName('corregir')
+      .setDescription('Corrige una partida de las últimas 10 (1 = la más reciente)')
+      .addIntegerOption((o) => o.setName('posicion').setDescription('Posición desde la izquierda').setRequired(true).setMinValue(1).setMaxValue(10))
+      .addStringOption((o) => o.setName('heroe').setDescription('Personaje correcto').setAutocomplete(true))
+      .addStringOption((o) => o.setName('resultado').setDescription('Resultado correcto').addChoices(...resultChoices)))
+    .addSubcommand((s) => s.setName('deshacer').setDescription('Quita la última partida registrada'))
+    .addSubcommand((s) => s.setName('estado').setDescription('Muestra cómo va tu overlay'))
+    .addSubcommand((s) => s.setName('revocar').setDescription('Revoca tu enlace y borra tu overlay')),
+
+  async autocomplete(interaction) {
+    const focused = interaction.options.getFocused(true);
+    if (focused.name !== 'heroe') return interaction.respond([]);
+    const heroes = await getHeroes('es').catch(() => []);
+    return interaction.respond(suggest(heroes, focused.value));
+  },
+
+  async execute(interaction) {
+    const sub = interaction.options.getSubcommand();
+    const userId = interaction.user.id;
+    const record = getOverlay(userId);
+
+    if (sub === 'activar') {
+      const player = getLinkedPlayer(userId);
+      if (!player) {
+        await interaction.reply({
+          content: 'Primero vincula tu BattleTag con `/vincular`. El overlay usa ese perfil y debe estar público.',
+          ephemeral: true,
+        });
+        return;
+      }
+      await interaction.deferReply({ ephemeral: true });
+      try {
+        const platform = interaction.options.getString('plataforma') || 'pc';
+        const snapshot = await fetchSnapshot(player.id, platform);
+        const created = createOverlay({
+          userId,
+          player,
+          platform,
+          role: interaction.options.getString('rol') || 'support',
+          snapshot,
+        });
+        await interaction.editReply([
+          `✅ Overlay activado para **${player.label}**.`,
+          `Enlace privado para OBS: ${overlayUrl(created)}`,
+          'Pégalo como fuente de navegador. No lo compartas: quien tenga el enlace puede ver el widget.',
+          'La barra cuenta la temporada completa. Las últimas 10 parten vacías y se llenan a medida que Athena detecta partidas; también puedes registrarlas al instante con `/overlay registrar`.',
+        ].join('\n'));
+      } catch (err) {
+        const msg = playerErrorMessage(err, 'es');
+        await interaction.editReply(msg || 'No pude leer tu perfil. Revisa que esté público e inténtalo de nuevo en unos minutos.');
+      }
+      return;
+    }
+
+    if (!record) {
+      await interaction.reply({ content: 'Todavía no tienes overlay. Actívalo con `/overlay activar`.', ephemeral: true });
+      return;
+    }
+
+    if (sub === 'enlace') {
+      await interaction.reply({
+        content: `Tu enlace privado para OBS: ${overlayUrl(record)}\nNo lo compartas. Si se filtra, usa \`/overlay revocar\` y vuelve a activarlo.`,
+        ephemeral: true,
+      });
+      return;
+    }
+
+    if (sub === 'rol') {
+      const role = interaction.options.getString('rol');
+      setRole(userId, role);
+      await interaction.reply({
+        content: role === 'auto'
+          ? '✅ El emblema volverá a cambiar solo según el rol que juegues.'
+          : '✅ Rol del emblema cambiado. Quedará fijo hasta que elijas Automático.',
+        ephemeral: true,
+      });
+      return;
+    }
+
+    if (sub === 'registrar' || sub === 'corregir') {
+      await interaction.deferReply({ ephemeral: true });
+      const heroInput = interaction.options.getString('heroe');
+      const hero = heroInput ? await resolveHero(heroInput) : null;
+      if (heroInput && !hero) {
+        await interaction.editReply('No encontré ese personaje. Elige uno de la lista.');
+        return;
+      }
+      if (sub === 'registrar') {
+        const result = interaction.options.getString('resultado');
+        addManualMatch(userId, hero.key, result);
+        await interaction.editReply(`✅ Partida ${resultLabel[result]} con **${hero.name}** registrada. Ya debería verse en OBS.`);
+      } else {
+        const position = interaction.options.getInteger('posicion');
+        const corrected = correctMatch(userId, position, {
+          ...(hero ? { hero: hero.key } : {}),
+          result: interaction.options.getString('resultado') || undefined,
+        });
+        await interaction.editReply(corrected
+          ? `✅ Partida en la posición ${position} corregida.`
+          : 'No hay una partida en esa posición todavía.');
+      }
+      return;
+    }
+
+    if (sub === 'deshacer') {
+      const removed = undoLastMatch(userId);
+      await interaction.reply({
+        content: removed ? '✅ Última partida quitada del overlay.' : 'No hay partidas registradas para quitar.',
+        ephemeral: true,
+      });
+      return;
+    }
+
+    if (sub === 'estado') {
+      const heroes = await heroesByKey().catch(() => ({}));
+      const d = displayData(record, heroes);
+      await interaction.reply({
+        content: [
+          `**${d.username}** · ${d.rank ? d.rank.label : 'Sin rango'} ${d.roleLabel}`,
+          `Temporada ${d.season ?? '—'}: ${d.seasonTotals.won}G · ${d.seasonTotals.draws}E · ${d.seasonTotals.lost}P${d.seasonTotals.winrate == null ? '' : ` · ${d.seasonTotals.winrate}%`}`,
+          `Últimas 10 registradas: ${d.last10.length}/10`,
+          record.lastError ? `⚠️ Última lectura falló (${record.lastError}); el widget sigue mostrando el último dato conocido.` : 'Datos al día según la última lectura.',
+        ].join('\n'),
+        ephemeral: true,
+      });
+      return;
+    }
+
+    if (sub === 'revocar') {
+      deleteOverlay(userId);
+      await interaction.reply({ content: '✅ Overlay borrado y enlace revocado.', ephemeral: true });
+    }
+  },
+};
