@@ -1,11 +1,19 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 process.env.OVERLAY_DATA_FILE = `/tmp/athena-overlay-test-${process.pid}.json`;
+process.env.OVERLAY_OWNER_ID = 'owner-1';
 const {
   snapshotFrom,
   detectMatches,
   applySnapshot,
   displayData,
+  isOwner,
+  hasAccess,
+  grantAccess,
+  revokeAccess,
+  listAccess,
+  createOverlay,
+  getOverlay,
 } = require('../src/overlay');
 
 function snap({ season = 22, general, roles = {}, heroes = {}, ranks = {} }) {
@@ -128,4 +136,27 @@ test('sin rango se representa sin emblema oficial', () => {
   // snapshotFrom usa un rango por defecto en este helper; se fuerza el caso real:
   r.snapshot.ranks.support = null;
   assert.equal(displayData(r).rank, null);
+});
+
+test('acceso por invitación: dueña siempre, resto solo autorizado', () => {
+  assert.equal(isOwner('owner-1'), true);
+  assert.equal(hasAccess('owner-1'), true);
+  assert.equal(hasAccess('amigo-1'), false);
+  assert.equal(grantAccess('amigo-1', 'owner-1'), true);
+  assert.equal(grantAccess('amigo-1', 'owner-1'), false);
+  assert.equal(hasAccess('amigo-1'), true);
+  assert.deepEqual(listAccess().map((a) => a.userId), ['amigo-1']);
+});
+
+test('quitar acceso borra el overlay y revoca el enlace', () => {
+  const created = createOverlay({
+    userId: 'amigo-1',
+    player: { id: 'Amigo-1234', label: 'Amigo#1234' },
+    snapshot: snap({ general: { played: 0, won: 0, lost: 0 } }),
+  });
+  assert.ok(created.token.length >= 20);
+  const result = revokeAccess('amigo-1');
+  assert.deepEqual(result, { hadAccess: true, hadOverlay: true });
+  assert.equal(hasAccess('amigo-1'), false);
+  assert.equal(getOverlay('amigo-1'), null);
 });

@@ -14,6 +14,11 @@ const {
   displayData,
   heroesByKey,
   overlayUrl,
+  isOwner,
+  hasAccess,
+  grantAccess,
+  revokeAccess,
+  listAccess,
 } = require('../overlay');
 const { playerErrorMessage } = require('./perfil');
 
@@ -64,7 +69,19 @@ module.exports = {
       .addStringOption((o) => o.setName('resultado').setDescription('Resultado correcto').addChoices(...resultChoices)))
     .addSubcommand((s) => s.setName('deshacer').setDescription('Quita la última partida registrada'))
     .addSubcommand((s) => s.setName('estado').setDescription('Muestra cómo va tu overlay'))
-    .addSubcommand((s) => s.setName('revocar').setDescription('Revoca tu enlace y borra tu overlay')),
+    .addSubcommand((s) => s.setName('revocar').setDescription('Revoca tu enlace y borra tu overlay'))
+    .addSubcommandGroup((g) => g
+      .setName('acceso')
+      .setDescription('Administra quién puede usar el overlay (solo la dueña)')
+      .addSubcommand((s) => s
+        .setName('permitir')
+        .setDescription('Autoriza a una persona a usar el overlay')
+        .addUserOption((o) => o.setName('usuario').setDescription('Persona a autorizar').setRequired(true)))
+      .addSubcommand((s) => s
+        .setName('quitar')
+        .setDescription('Quita el acceso y borra el overlay de esa persona')
+        .addUserOption((o) => o.setName('usuario').setDescription('Persona a la que quitar el acceso').setRequired(true)))
+      .addSubcommand((s) => s.setName('lista').setDescription('Muestra quién tiene acceso'))),
 
   async autocomplete(interaction) {
     const focused = interaction.options.getFocused(true);
@@ -75,8 +92,68 @@ module.exports = {
 
   async execute(interaction) {
     const sub = interaction.options.getSubcommand();
+    const group = interaction.options.getSubcommandGroup(false);
     const userId = interaction.user.id;
     const record = getOverlay(userId);
+
+    if (group === 'acceso') {
+      if (!isOwner(userId)) {
+        await interaction.reply({ content: 'Solo la dueña del bot puede administrar el acceso al overlay.', ephemeral: true });
+        return;
+      }
+      if (sub === 'lista') {
+        const allowed = listAccess();
+        await interaction.reply({
+          content: allowed.length
+            ? ['Personas con acceso al overlay:', ...allowed.map((a) => `• <@${a.userId}>`)].join('\n')
+            : 'Nadie más tiene acceso todavía. Autoriza con `/overlay acceso permitir`.',
+          ephemeral: true,
+        });
+        return;
+      }
+      const target = interaction.options.getUser('usuario', true);
+      if (target.bot) {
+        await interaction.reply({ content: 'Esa cuenta es un bot; el acceso es para personas.', ephemeral: true });
+        return;
+      }
+      if (sub === 'permitir') {
+        if (isOwner(target.id)) {
+          await interaction.reply({ content: 'Tú ya tienes acceso siempre, como dueña.', ephemeral: true });
+          return;
+        }
+        const added = grantAccess(target.id, userId);
+        await interaction.reply({
+          content: added
+            ? `✅ <@${target.id}> ya puede usar el overlay. Que vincule su BattleTag con \`/vincular\` y active con \`/overlay activar\`.`
+            : `<@${target.id}> ya tenía acceso.`,
+          ephemeral: true,
+        });
+        return;
+      }
+      if (sub === 'quitar') {
+        if (isOwner(target.id)) {
+          await interaction.reply({ content: 'No puedes quitarte el acceso a ti misma como dueña.', ephemeral: true });
+          return;
+        }
+        const { hadAccess, hadOverlay } = revokeAccess(target.id);
+        await interaction.reply({
+          content: hadAccess || hadOverlay
+            ? `✅ Acceso quitado a <@${target.id}>${hadOverlay ? ' y su overlay fue borrado; su enlace ya no funciona' : ''}.`
+            : `<@${target.id}> no tenía acceso.`,
+          ephemeral: true,
+        });
+        return;
+      }
+      return;
+    }
+
+    if (!hasAccess(userId)) {
+      await interaction.reply({
+        content: 'El overlay es por invitación y todavía no tienes acceso. Pídele a la dueña del bot que te autorice.',
+        ephemeral: true,
+      });
+      return;
+    }
 
     if (sub === 'activar') {
       const player = getLinkedPlayer(userId);

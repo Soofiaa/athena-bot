@@ -5,7 +5,7 @@ const path = require('path');
 const { getHeroes, getPlayerStats, getPlayerSummary } = require('./api');
 const { divisionName, ROLES } = require('./locale');
 
-// Overlay privado para OBS (Fase 1).
+// Overlay para OBS con acceso por invitación (Fases 1 y 2).
 //
 // Datos: OverFast/Blizzard publican el competitivo de la temporada actual
 // (no la carrera completa), así que la barra de temporada sale directo de
@@ -22,7 +22,7 @@ let heroesCache = { time: 0, byKey: {} };
 let notifyFailure = null;
 
 function emptyStore() {
-  return { overlays: {} };
+  return { overlays: {}, access: {} };
 }
 
 function loadStore() {
@@ -30,10 +30,56 @@ function loadStore() {
   try {
     const data = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
     storeCache = data && typeof data.overlays === 'object' ? data : emptyStore();
+    if (!storeCache.access || typeof storeCache.access !== 'object') storeCache.access = {};
   } catch {
     storeCache = emptyStore();
   }
   return storeCache;
+}
+
+// Acceso por invitación: la dueña (OVERLAY_OWNER_ID) siempre puede usar y
+// administrar el overlay; el resto solo si ella lo autorizó. Sin dueña
+// configurada nadie puede administrar ni activar: cerrado por defecto.
+function ownerId() {
+  return String(process.env.OVERLAY_OWNER_ID || '').trim() || null;
+}
+
+function isOwner(userId) {
+  const owner = ownerId();
+  return Boolean(owner && String(userId) === owner);
+}
+
+function hasAccess(userId) {
+  return isOwner(userId) || Boolean(loadStore().access[String(userId)]);
+}
+
+function grantAccess(userId, grantedBy) {
+  const store = loadStore();
+  const id = String(userId);
+  const existed = Boolean(store.access[id]);
+  if (!existed) {
+    store.access[id] = { grantedAt: new Date().toISOString(), grantedBy: String(grantedBy) };
+    saveStore();
+  }
+  return !existed;
+}
+
+// Quitar el acceso también borra el overlay: el enlace deja de funcionar.
+function revokeAccess(userId) {
+  const store = loadStore();
+  const id = String(userId);
+  const hadAccess = Boolean(store.access[id]);
+  const hadOverlay = Boolean(store.overlays[id]);
+  delete store.access[id];
+  delete store.overlays[id];
+  if (hadAccess || hadOverlay) saveStore();
+  return { hadAccess, hadOverlay };
+}
+
+function listAccess() {
+  return Object.entries(loadStore().access)
+    .map(([userId, info]) => ({ userId, ...info }))
+    .sort((a, b) => String(a.grantedAt).localeCompare(String(b.grantedAt)));
 }
 
 function saveStore() {
@@ -437,11 +483,30 @@ setInterval(()=>{showSeason=!showSeason;
 
 function startOverlayServer({ port = Number(process.env.OVERLAY_PORT || 8787), host = process.env.OVERLAY_HOST || '0.0.0.0', onFailure } = {}) {
   notifyFailure = onFailure || null;
+  // Límite simple por IP: el widget pide datos cada 15 s, así que 120/min
+  // sobra para OBS y frena escaneos del enlace público.
+  const hits = new Map();
+  const rateLimited = (req) => {
+    const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const recent = (hits.get(ip) || []).filter((t) => now - t < 60 * 1000);
+    recent.push(now);
+    hits.set(ip, recent);
+    if (hits.size > 10000) hits.clear();
+    return recent.length > 120;
+  };
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://overlay.local');
     const match = url.pathname.match(/^\/overlay\/([^/]+)(\/data)?$/);
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Robots-Tag', 'noindex');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    if (rateLimited(req)) {
+      res.writeHead(429, { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '60' });
+      res.end('Demasiadas solicitudes');
+      return;
+    }
     if (url.pathname === '/healthz') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -486,6 +551,12 @@ module.exports = {
   getOverlay,
   findByToken,
   deleteOverlay,
+  ownerId,
+  isOwner,
+  hasAccess,
+  grantAccess,
+  revokeAccess,
+  listAccess,
   snapshotFrom,
   fetchSnapshot,
   heroesByKey,
