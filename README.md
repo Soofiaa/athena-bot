@@ -33,7 +33,7 @@ servidor, en su idioma:
 Con `/configurar` cada servidor elige canal de avisos, rol opcional a
 mencionar (nunca `@everyone`) y qué categorías recibir.
 
-## Comandos
+## Comandos (18)
 
 - `/parche`: última nota de parche oficial, en el idioma del servidor.
 - `/cambios`: qué cambió de un héroe en el parche más reciente que lo menciona.
@@ -114,3 +114,7 @@ src/state.js            Avisos enviados, configuración por servidor y BattleTag
 src/deploy-commands.js  Registra los comandos slash en Discord
 src/commands/           Un archivo por comando de consulta
 ```
+
+## Licencia
+
+MIT. Ver [LICENSE](LICENSE).
