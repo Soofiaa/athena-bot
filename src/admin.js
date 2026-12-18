@@ -252,6 +252,7 @@ function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay,
       const action = form.get('action');
       const userId = String(form.get('user_id') || '').trim();
       let message = '';
+      let temporary = false;
       if (!isSnowflake(userId)) {
         message = 'Ese ID de Discord no se ve válido.';
       } else if (action === 'grant') {
@@ -260,9 +261,12 @@ function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay,
           const user = await discordUser(userId);
           if (!user) message = 'No encontré esa cuenta de Discord.';
           else if (user.bot) message = 'Esa cuenta es un bot; el acceso es para personas.';
-          else message = grantAccess(userId, session.userId)
-            ? `Acceso autorizado para ${user.global_name || user.username}.`
-            : 'Esa persona ya tenía acceso.';
+          else {
+            temporary = grantAccess(userId, session.userId);
+            message = temporary
+              ? `Acceso autorizado para ${user.global_name || user.username}.`
+              : 'Esa persona ya tenía acceso.';
+          }
         }
       } else if (action === 'revoke') {
         if (userId === c.ownerId) message = 'No puedes quitarte el acceso a ti misma.';
@@ -273,7 +277,7 @@ function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay,
             : 'Esa persona no tenía acceso.';
         }
       }
-      send(res, 302, '', 'text/plain', { Location: `/admin?msg=${encodeURIComponent(message)}` });
+      send(res, 302, '', 'text/plain', { Location: `/admin?msg=${encodeURIComponent(message)}${temporary ? '&tmp=1' : ''}` });
       return true;
     }
 
@@ -293,10 +297,11 @@ function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay,
           </form></div>`);
       }
       const msg = url.searchParams.get('msg');
+      const temporary = url.searchParams.get('tmp') === '1';
       send(res, 200, page('Acceso al overlay', `
         <h1>Acceso al overlay</h1>
         <p class="sub">Solo las personas autorizadas aquí pueden activar su overlay. Quitar el acceso también borra su overlay y revoca su enlace.</p>
-        ${msg ? `<p class="ok">${msg.replace(/[<>&"]/g, '')}</p>` : ''}
+        ${msg ? `<p class="ok" id="admin-msg" role="status">${msg.replace(/[<>&"]/g, '')}</p>` : ''}
         <section class="card">
           <h2>Autorizar a alguien</h2>
           <form method="post" action="/admin/access">
@@ -312,7 +317,8 @@ function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay,
           <h2>Personas autorizadas</h2>
           ${rows.length ? rows.join('') : '<p class="muted">Nadie más tiene acceso todavía.</p>'}
         </section>
-        <form method="post" action="/admin/logout" class="actions"><button class="secondary" type="submit">Cerrar sesión</button></form>`));
+        <form method="post" action="/admin/logout" class="actions"><button class="secondary" type="submit">Cerrar sesión</button></form>
+        ${msg && temporary ? `<script>setTimeout(() => { document.getElementById('admin-msg')?.remove(); const u = new URL(location.href); u.searchParams.delete('msg'); u.searchParams.delete('tmp'); history.replaceState(null, '', u); }, 5000);</script>` : ''}`));
       return true;
     }
 

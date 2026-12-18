@@ -173,6 +173,38 @@ test('panel privado: sesión firmada y validación de ID de Discord', () => {
   assert.equal(isSnowflake('amigo'), false);
 });
 
+test('mensaje de acceso autorizado se oculta a los 5 segundos', async () => {
+  process.env.CLIENT_ID = '123456789012345678';
+  process.env.DISCORD_CLIENT_SECRET = 'secreto-de-prueba';
+  process.env.ADMIN_SESSION_SECRET = 'secreto-de-prueba';
+  process.env.ADMIN_REDIRECT_URI = 'https://example.test/admin/callback';
+  delete require.cache[require.resolve('../src/admin')];
+  const { createAdminHandler, makeSession } = require('../src/admin');
+  const handler = createAdminHandler({
+    listAccess: () => [],
+    grantAccess: () => true,
+    revokeAccess: () => ({ hadAccess: false, hadOverlay: false }),
+    getOverlay: () => null,
+  });
+  async function render(query) {
+    let body = '';
+    const req = {
+      method: 'GET',
+      headers: { cookie: `athena_admin=${encodeURIComponent(makeSession('owner-1'))}` },
+    };
+    const res = { writeHead() {}, end(chunk) { body = chunk || ''; } };
+    await handler(req, res, new URL(`https://example.test/admin?${query}`));
+    return body;
+  }
+  const temporary = await render('msg=Acceso%20autorizado%20para%20Amigo.&tmp=1');
+  assert.match(temporary, /id="admin-msg"/);
+  assert.match(temporary, /setTimeout/);
+  assert.match(temporary, /, 5000\)/);
+  assert.match(temporary, /history\.replaceState/);
+  const permanent = await render('msg=Esa%20persona%20ya%20ten%C3%ADa%20acceso.');
+  assert.doesNotMatch(permanent, /setTimeout/);
+});
+
 test('enlace de configuración del panel es de un solo uso', () => {
   const { createAdminSetupToken, adminSetupTokenValid, consumeAdminSetupToken } = require('../src/overlay');
   const token = createAdminSetupToken();
