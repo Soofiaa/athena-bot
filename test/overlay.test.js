@@ -160,3 +160,15 @@ test('quitar acceso borra el overlay y revoca el enlace', () => {
   assert.equal(hasAccess('amigo-1'), false);
   assert.equal(getOverlay('amigo-1'), null);
 });
+
+test('panel privado: sesión firmada y validación de ID de Discord', () => {
+  process.env.ADMIN_SESSION_SECRET = 'secreto-de-prueba';
+  delete require.cache[require.resolve('../src/admin')];
+  const { makeSession, readSession, isSnowflake } = require('../src/admin');
+  const session = makeSession('850199006252498955');
+  const req = { headers: { cookie: `athena_admin=${encodeURIComponent(session)}` } };
+  assert.equal(readSession(req).userId, '850199006252498955');
+  assert.equal(readSession({ headers: { cookie: 'athena_admin=inventada.firma' } }), null);
+  assert.equal(isSnowflake('850199006252498955'), true);
+  assert.equal(isSnowflake('amigo'), false);
+});

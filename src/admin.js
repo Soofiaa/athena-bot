@@ -1,0 +1,278 @@
+const crypto = require('crypto');
+
+// Panel privado de Athena: solo la dueña, entrando con Discord (OAuth2).
+// La página no se enlaza desde el sitio público y cualquier otra cuenta
+// recibe acceso denegado aunque conozca la dirección.
+
+const SESSION_COOKIE = 'athena_admin';
+const STATE_COOKIE = 'athena_admin_state';
+const SESSION_MS = 12 * 60 * 60 * 1000;
+
+function config() {
+  const publicUrl = (process.env.OVERLAY_PUBLIC_URL || '').replace(/\/$/, '');
+  return {
+    clientId: process.env.CLIENT_ID || '',
+    clientSecret: process.env.DISCORD_CLIENT_SECRET || '',
+    botToken: process.env.DISCORD_TOKEN || '',
+    ownerId: String(process.env.OVERLAY_OWNER_ID || '').trim(),
+    redirectUri: process.env.ADMIN_REDIRECT_URI || (publicUrl ? `${publicUrl}/admin/callback` : ''),
+    sessionSecret: process.env.ADMIN_SESSION_SECRET || process.env.DISCORD_CLIENT_SECRET || '',
+  };
+}
+
+function isConfigured() {
+  const c = config();
+  return Boolean(c.clientId && c.clientSecret && c.ownerId && c.redirectUri && c.sessionSecret);
+}
+
+function parseCookies(req) {
+  const out = {};
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+
+function sign(value, secret = config().sessionSecret) {
+  return crypto.createHmac('sha256', secret).update(value).digest('base64url');
+}
+
+function safeEqual(a, b) {
+  const ba = Buffer.from(String(a || ''));
+  const bb = Buffer.from(String(b || ''));
+  return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
+}
+
+function makeSession(userId) {
+  const payload = Buffer.from(JSON.stringify({ userId, exp: Date.now() + SESSION_MS })).toString('base64url');
+  return `${payload}.${sign(payload)}`;
+}
+
+function readSession(req) {
+  const raw = parseCookies(req)[SESSION_COOKIE];
+  if (!raw || !config().sessionSecret) return null;
+  const [payload, signature] = raw.split('.');
+  if (!payload || !safeEqual(signature, sign(payload))) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!data.userId || data.exp < Date.now()) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function csrfToken(session) {
+  return sign(`csrf:${session.userId}:${session.exp}`);
+}
+
+function isSnowflake(value) {
+  return /^\d{17,20}$/.test(String(value || '').trim());
+}
+
+function cookie(name, value, maxAgeSeconds) {
+  return `${name}=${encodeURIComponent(value)}; Path=/admin; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
+}
+
+function send(res, status, body, type = 'text/html; charset=utf-8', headers = {}) {
+  res.writeHead(status, { 'Content-Type': type, ...headers });
+  res.end(body);
+}
+
+function page(title, body) {
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>${title} · Athena</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Inter,Arial,sans-serif;background:#07111f;color:#eef4ff}
+main{max-width:760px;margin:0 auto;padding:48px 20px}h1{font-size:34px;margin:0 0 8px}
+.sub{color:#a9bad2;line-height:1.5}.card{background:#0d1c31;border:1px solid #213a5c;border-radius:18px;padding:24px;margin-top:24px}
+label{display:block;font-weight:700;margin-bottom:8px}input{width:100%;padding:13px 14px;border-radius:10px;border:1px solid #335176;background:#07111f;color:#fff;font-size:16px}
+button,.btn{display:inline-block;border:0;border-radius:10px;padding:12px 18px;background:#f47b20;color:#fff;font-weight:800;cursor:pointer;text-decoration:none}
+button.secondary{background:#213a5c}button.danger{background:#8f2d2d}.row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:14px 0;border-top:1px solid #213a5c}
+.row:first-child{border-top:0}.muted{color:#93a7c2;font-size:14px}.ok{color:#65d98a}.err{color:#ff8f8f}
+form.inline{display:inline}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+</style></head><body><main>${body}</main></body></html>`;
+}
+
+async function discordUser(userId) {
+  const { botToken } = config();
+  if (!botToken) return null;
+  const res = await fetch(`https://discord.com/api/v10/users/${userId}`, {
+    headers: { Authorization: `Bot ${botToken}` },
+  }).catch(() => null);
+  if (!res?.ok) return null;
+  return res.json();
+}
+
+function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay }) {
+  return async function handleAdmin(req, res, url) {
+    if (!url.pathname.startsWith('/admin')) return false;
+    const c = config();
+
+    if (!isConfigured()) {
+      send(res, 503, page('Panel no configurado', `
+        <h1>Panel privado de Athena</h1>
+        <p class="sub">Todavía falta terminar la configuración de acceso con Discord en el servidor.</p>`));
+      return true;
+    }
+
+    if (url.pathname === '/admin/login' && req.method === 'GET') {
+      const state = crypto.randomBytes(24).toString('base64url');
+      const auth = new URL('https://discord.com/oauth2/authorize');
+      auth.searchParams.set('client_id', c.clientId);
+      auth.searchParams.set('response_type', 'code');
+      auth.searchParams.set('redirect_uri', c.redirectUri);
+      auth.searchParams.set('scope', 'identify');
+      auth.searchParams.set('state', state);
+      send(res, 302, '', 'text/plain', {
+        Location: auth.toString(),
+        'Set-Cookie': cookie(STATE_COOKIE, state, 600),
+      });
+      return true;
+    }
+
+    if (url.pathname === '/admin/callback' && req.method === 'GET') {
+      const code = url.searchParams.get('code');
+      const state = url.searchParams.get('state');
+      const expected = parseCookies(req)[STATE_COOKIE];
+      if (!code || !state || !safeEqual(state, expected)) {
+        send(res, 400, page('Acceso denegado', '<h1>Acceso denegado</h1><p class="sub">La solicitud de ingreso no es válida. Vuelve a intentarlo.</p>'));
+        return true;
+      }
+      const tokenRes = await fetch('https://discord.com/api/v10/oauth2/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          client_id: c.clientId,
+          client_secret: c.clientSecret,
+          grant_type: 'authorization_code',
+          code,
+          redirect_uri: c.redirectUri,
+        }),
+      }).catch(() => null);
+      const token = tokenRes?.ok ? await tokenRes.json().catch(() => null) : null;
+      if (!token?.access_token) {
+        send(res, 502, page('No se pudo entrar', '<h1>No se pudo entrar</h1><p class="sub">Discord no completó el ingreso. Inténtalo de nuevo.</p>'));
+        return true;
+      }
+      const meRes = await fetch('https://discord.com/api/v10/users/@me', {
+        headers: { Authorization: `Bearer ${token.access_token}` },
+      }).catch(() => null);
+      const me = meRes?.ok ? await meRes.json().catch(() => null) : null;
+      if (!me || String(me.id) !== c.ownerId) {
+        send(res, 403, page('Acceso denegado', '<h1>Acceso denegado</h1><p class="sub">Este panel es solo para la dueña de Athena.</p>'));
+        return true;
+      }
+      send(res, 302, '', 'text/plain', {
+        Location: '/admin',
+        'Set-Cookie': [cookie(SESSION_COOKIE, makeSession(me.id), SESSION_MS / 1000), cookie(STATE_COOKIE, '', 0)],
+      });
+      return true;
+    }
+
+    if (url.pathname === '/admin/logout' && req.method === 'POST') {
+      send(res, 302, '', 'text/plain', { Location: '/admin', 'Set-Cookie': cookie(SESSION_COOKIE, '', 0) });
+      return true;
+    }
+
+    const session = readSession(req);
+    if (!session || String(session.userId) !== c.ownerId) {
+      send(res, 200, page('Panel privado', `
+        <h1>Panel privado de Athena</h1>
+        <p class="sub">Autoriza quién puede usar el overlay. Solo la dueña puede entrar.</p>
+        <div class="card"><a class="btn" href="/admin/login">Entrar con Discord</a></div>`));
+      return true;
+    }
+
+    const csrf = csrfToken(session);
+
+    if (url.pathname === '/admin/access' && req.method === 'POST') {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const form = new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
+      if (!safeEqual(form.get('csrf'), csrf)) {
+        send(res, 403, page('Acceso denegado', '<h1>Acceso denegado</h1>'));
+        return true;
+      }
+      const action = form.get('action');
+      const userId = String(form.get('user_id') || '').trim();
+      let message = '';
+      if (!isSnowflake(userId)) {
+        message = 'Ese ID de Discord no se ve válido.';
+      } else if (action === 'grant') {
+        if (userId === c.ownerId) message = 'Tú ya tienes acceso siempre.';
+        else {
+          const user = await discordUser(userId);
+          if (!user) message = 'No encontré esa cuenta de Discord.';
+          else if (user.bot) message = 'Esa cuenta es un bot; el acceso es para personas.';
+          else message = grantAccess(userId, session.userId)
+            ? `Acceso autorizado para ${user.global_name || user.username}.`
+            : 'Esa persona ya tenía acceso.';
+        }
+      } else if (action === 'revoke') {
+        if (userId === c.ownerId) message = 'No puedes quitarte el acceso a ti misma.';
+        else {
+          const result = revokeAccess(userId);
+          message = result.hadAccess || result.hadOverlay
+            ? 'Acceso quitado. Su enlace de overlay ya no funciona.'
+            : 'Esa persona no tenía acceso.';
+        }
+      }
+      send(res, 302, '', 'text/plain', { Location: `/admin?msg=${encodeURIComponent(message)}` });
+      return true;
+    }
+
+    if (url.pathname === '/admin' && req.method === 'GET') {
+      const allowed = listAccess();
+      const rows = [];
+      for (const entry of allowed) {
+        const user = await discordUser(entry.userId);
+        const overlay = getOverlay(entry.userId);
+        const name = user ? (user.global_name || user.username) : 'Cuenta de Discord';
+        rows.push(`<div class="row"><div><strong>${name}</strong><div class="muted">ID ${entry.userId}${overlay?.player?.label ? ` · ${overlay.player.label}` : ''} · ${overlay ? 'overlay activo' : 'sin overlay todavía'}</div></div>
+          <form class="inline" method="post" action="/admin/access">
+            <input type="hidden" name="csrf" value="${csrf}">
+            <input type="hidden" name="action" value="revoke">
+            <input type="hidden" name="user_id" value="${entry.userId}">
+            <button class="danger" type="submit">Quitar acceso</button>
+          </form></div>`);
+      }
+      const msg = url.searchParams.get('msg');
+      send(res, 200, page('Acceso al overlay', `
+        <h1>Acceso al overlay</h1>
+        <p class="sub">Solo las personas autorizadas aquí pueden activar su overlay. Quitar el acceso también borra su overlay y revoca su enlace.</p>
+        ${msg ? `<p class="ok">${msg.replace(/[<>&"]/g, '')}</p>` : ''}
+        <section class="card">
+          <h2>Autorizar a alguien</h2>
+          <form method="post" action="/admin/access">
+            <input type="hidden" name="csrf" value="${csrf}">
+            <input type="hidden" name="action" value="grant">
+            <label for="user_id">ID de Discord de la persona</label>
+            <input id="user_id" name="user_id" inputmode="numeric" autocomplete="off" placeholder="123456789012345678" required>
+            <p class="muted">En Discord: clic derecho sobre su nombre → Copiar ID de usuario. Necesita tener activado el modo desarrollador.</p>
+            <button type="submit">Autorizar</button>
+          </form>
+        </section>
+        <section class="card">
+          <h2>Personas autorizadas</h2>
+          ${rows.length ? rows.join('') : '<p class="muted">Nadie más tiene acceso todavía.</p>'}
+        </section>
+        <form method="post" action="/admin/logout" class="actions"><button class="secondary" type="submit">Cerrar sesión</button></form>`));
+      return true;
+    }
+
+    send(res, 404, page('No encontrado', '<h1>No encontrado</h1>'));
+    return true;
+  };
+}
+
+module.exports = {
+  createAdminHandler,
+  isConfigured,
+  isSnowflake,
+  makeSession,
+  readSession,
+  csrfToken,
+};

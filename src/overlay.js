@@ -4,6 +4,7 @@ const http = require('http');
 const path = require('path');
 const { getHeroes, getPlayerStats, getPlayerSummary } = require('./api');
 const { divisionName, ROLES } = require('./locale');
+const { createAdminHandler } = require('./admin');
 
 // Overlay para OBS con acceso por invitación (Fases 1 y 2).
 //
@@ -495,6 +496,7 @@ function startOverlayServer({ port = Number(process.env.OVERLAY_PORT || 8787), h
     if (hits.size > 10000) hits.clear();
     return recent.length > 120;
   };
+  const handleAdmin = createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay });
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://overlay.local');
     const match = url.pathname.match(/^\/overlay\/([^/]+)(\/data)?$/);
@@ -507,6 +509,7 @@ function startOverlayServer({ port = Number(process.env.OVERLAY_PORT || 8787), h
       res.end('Demasiadas solicitudes');
       return;
     }
+    if (await handleAdmin(req, res, url)) return;
     if (url.pathname === '/healthz') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
