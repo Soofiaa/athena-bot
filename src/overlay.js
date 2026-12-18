@@ -83,6 +83,42 @@ function listAccess() {
     .sort((a, b) => String(a.grantedAt).localeCompare(String(b.grantedAt)));
 }
 
+// Enlace de configuración de un solo uso para el panel privado: la dueña lo
+// pide por Discord y pega ahí el Client Secret directo en su servidor,
+// sin que pase por el chat.
+function createAdminSetupToken() {
+  const token = crypto.randomBytes(24).toString('base64url');
+  const store = loadStore();
+  store.adminSetup = {
+    tokenHash: crypto.createHash('sha256').update(token).digest('hex'),
+    expiresAt: Date.now() + 15 * 60 * 1000,
+  };
+  saveStore();
+  return token;
+}
+
+function consumeAdminSetupToken(token) {
+  const store = loadStore();
+  const setup = store.adminSetup;
+  if (!setup || setup.expiresAt < Date.now()) return false;
+  const hash = crypto.createHash('sha256').update(String(token || '')).digest('hex');
+  const ok = hash.length === setup.tokenHash.length
+    && crypto.timingSafeEqual(Buffer.from(hash), Buffer.from(setup.tokenHash));
+  if (ok) {
+    delete store.adminSetup;
+    saveStore();
+  }
+  return ok;
+}
+
+function adminSetupTokenValid(token) {
+  const setup = loadStore().adminSetup;
+  if (!setup || setup.expiresAt < Date.now()) return false;
+  const hash = crypto.createHash('sha256').update(String(token || '')).digest('hex');
+  return hash.length === setup.tokenHash.length
+    && crypto.timingSafeEqual(Buffer.from(hash), Buffer.from(setup.tokenHash));
+}
+
 function saveStore() {
   const store = loadStore();
   fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
@@ -496,7 +532,14 @@ function startOverlayServer({ port = Number(process.env.OVERLAY_PORT || 8787), h
     if (hits.size > 10000) hits.clear();
     return recent.length > 120;
   };
-  const handleAdmin = createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay });
+  const handleAdmin = createAdminHandler({
+    listAccess,
+    grantAccess,
+    revokeAccess,
+    getOverlay,
+    adminSetupTokenValid,
+    consumeAdminSetupToken,
+  });
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://overlay.local');
     const match = url.pathname.match(/^\/overlay\/([^/]+)(\/data)?$/);
@@ -560,6 +603,9 @@ module.exports = {
   grantAccess,
   revokeAccess,
   listAccess,
+  createAdminSetupToken,
+  consumeAdminSetupToken,
+  adminSetupTokenValid,
   snapshotFrom,
   fetchSnapshot,
   heroesByKey,

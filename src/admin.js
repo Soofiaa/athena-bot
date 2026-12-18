@@ -1,4 +1,6 @@
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 
 // Panel privado de Athena: solo la dueña, entrando con Discord (OAuth2).
 // La página no se enlaza desde el sitio público y cualquier otra cuenta
@@ -8,11 +10,30 @@ const SESSION_COOKIE = 'athena_admin';
 const STATE_COOKIE = 'athena_admin_state';
 const SESSION_MS = 12 * 60 * 60 * 1000;
 
+function secretFile() {
+  return process.env.ADMIN_SECRET_FILE
+    || path.join(path.dirname(process.env.OVERLAY_DATA_FILE || path.join(__dirname, '..', 'data', 'overlay.json')), 'admin-secret.json');
+}
+
+function storedClientSecret() {
+  try {
+    return JSON.parse(fs.readFileSync(secretFile(), 'utf8')).discordClientSecret || '';
+  } catch {
+    return '';
+  }
+}
+
+function saveClientSecret(secret) {
+  const file = secretFile();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ discordClientSecret: secret }), { mode: 0o600 });
+}
+
 function config() {
   const publicUrl = (process.env.OVERLAY_PUBLIC_URL || '').replace(/\/$/, '');
   return {
     clientId: process.env.CLIENT_ID || '',
-    clientSecret: process.env.DISCORD_CLIENT_SECRET || '',
+    clientSecret: process.env.DISCORD_CLIENT_SECRET || storedClientSecret(),
     botToken: process.env.DISCORD_TOKEN || '',
     ownerId: String(process.env.OVERLAY_OWNER_ID || '').trim(),
     redirectUri: process.env.ADMIN_REDIRECT_URI || (publicUrl ? `${publicUrl}/admin/callback` : ''),
@@ -106,10 +127,42 @@ async function discordUser(userId) {
   return res.json();
 }
 
-function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay }) {
+function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay, adminSetupTokenValid, consumeAdminSetupToken }) {
   return async function handleAdmin(req, res, url) {
     if (!url.pathname.startsWith('/admin')) return false;
     const c = config();
+
+    if (url.pathname === '/admin/setup' && req.method === 'GET') {
+      const token = url.searchParams.get('token') || '';
+      if (!adminSetupTokenValid?.(token)) {
+        send(res, 403, page('Enlace no válido', '<h1>Enlace no válido</h1><p class="sub">Pide uno nuevo con <code>/overlay acceso panel</code> en Discord.</p>'));
+        return true;
+      }
+      send(res, 200, page('Configurar panel privado', `
+        <h1>Configurar panel privado</h1>
+        <p class="sub">Pega el <strong>Client Secret</strong> de Athena. Queda guardado solo en tu servidor y este enlace se usa una sola vez.</p>
+        <section class="card"><form method="post" action="/admin/setup">
+          <input type="hidden" name="token" value="${token.replace(/[^A-Za-z0-9_-]/g, '')}">
+          <label for="secret">Client Secret de Discord</label>
+          <input id="secret" name="secret" type="password" autocomplete="off" required>
+          <div class="actions"><button type="submit">Guardar y activar panel</button></div>
+        </form></section>`));
+      return true;
+    }
+
+    if (url.pathname === '/admin/setup' && req.method === 'POST') {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const form = new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
+      const secret = String(form.get('secret') || '').trim();
+      if (!secret || !consumeAdminSetupToken?.(form.get('token'))) {
+        send(res, 403, page('Enlace no válido', '<h1>Enlace no válido</h1><p class="sub">Pide uno nuevo con <code>/overlay acceso panel</code> en Discord.</p>'));
+        return true;
+      }
+      saveClientSecret(secret);
+      send(res, 302, '', 'text/plain', { Location: '/admin' });
+      return true;
+    }
 
     if (!isConfigured()) {
       send(res, 503, page('Panel no configurado', `

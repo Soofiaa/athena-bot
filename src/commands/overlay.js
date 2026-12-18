@@ -19,6 +19,7 @@ const {
   grantAccess,
   revokeAccess,
   listAccess,
+  createAdminSetupToken,
 } = require('../overlay');
 const { playerErrorMessage } = require('./perfil');
 
@@ -81,7 +82,8 @@ module.exports = {
         .setName('quitar')
         .setDescription('Quita el acceso y borra el overlay de esa persona')
         .addUserOption((o) => o.setName('usuario').setDescription('Persona a la que quitar el acceso').setRequired(true)))
-      .addSubcommand((s) => s.setName('lista').setDescription('Muestra quién tiene acceso'))),
+      .addSubcommand((s) => s.setName('lista').setDescription('Muestra quién tiene acceso'))
+      .addSubcommand((s) => s.setName('panel').setDescription('Enlace privado de configuración del panel web'))),
 
   async autocomplete(interaction) {
     const focused = interaction.options.getFocused(true);
@@ -99,6 +101,19 @@ module.exports = {
     if (group === 'acceso') {
       if (!isOwner(userId)) {
         await interaction.reply({ content: 'Solo la dueña del bot puede administrar el acceso al overlay.', ephemeral: true });
+        return;
+      }
+      if (sub === 'panel') {
+        const base = (process.env.OVERLAY_PUBLIC_URL || '').replace(/\/$/, '');
+        const token = createAdminSetupToken();
+        await interaction.reply({
+          content: [
+            `Panel privado: ${base}/admin`,
+            `Enlace de configuración de un solo uso (15 minutos): ${base}/admin/setup?token=${token}`,
+            'Úsalo solo si todavía falta guardar el Client Secret. No compartas ese enlace.',
+          ].join('\n'),
+          ephemeral: true,
+        });
         return;
       }
       if (sub === 'lista') {

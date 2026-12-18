@@ -172,3 +172,12 @@ test('panel privado: sesión firmada y validación de ID de Discord', () => {
   assert.equal(isSnowflake('850199006252498955'), true);
   assert.equal(isSnowflake('amigo'), false);
 });
+
+test('enlace de configuración del panel es de un solo uso', () => {
+  const { createAdminSetupToken, adminSetupTokenValid, consumeAdminSetupToken } = require('../src/overlay');
+  const token = createAdminSetupToken();
+  assert.equal(adminSetupTokenValid(token), true);
+  assert.equal(consumeAdminSetupToken(token), true);
+  assert.equal(adminSetupTokenValid(token), false);
+  assert.equal(consumeAdminSetupToken(token), false);
+});
