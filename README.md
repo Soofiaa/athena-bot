@@ -33,12 +33,11 @@ servidor, en su idioma:
 Con `/configurar` cada servidor elige canal de avisos, rol opcional a
 mencionar (nunca `@everyone`) y qué categorías recibir.
 
-## Comandos (19)
+## Comandos (18)
 
 - `/parche`: última nota de parche oficial, en el idioma del servidor.
 - `/cambios`: qué cambió de un héroe en el parche más reciente que lo menciona.
 - `/tienda`: tienda actual con imágenes.
-- `/noticias`: últimas noticias y temporadas.
 - `/heroe`: ficha de un héroe (rol, vida, origen, historia, habilidades y perks).
 - `/lore`: historia y datos de un héroe.
 - `/mapa` y `/modo`: mapas, ubicación y modos de juego.
