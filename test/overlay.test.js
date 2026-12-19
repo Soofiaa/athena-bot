@@ -225,3 +225,48 @@ test('pedidos: se guardan, anti-spam 24 h y aprobar autoriza', () => {
   assert.equal(hasAccess('111'), true);
   assert.ok(!listRequests().some((x) => x.id === r.request.id));
 });
+
+test('vencimiento: meses al autorizar, aviso 3 días antes una vez y corte al vencer', async () => {
+  const { grantAccess, renewAccess, checkExpirations, hasAccess, createOverlay, getOverlay, listAccess } = require('../src/overlay');
+  const now = new Date('2026-12-19T12:00:00Z');
+  grantAccess('paga-1', 'owner-1', 1, now);
+  let entry = listAccess().find((a) => a.userId === 'paga-1');
+  assert.equal(entry.months, 1);
+  assert.equal(entry.expiresAt, '2027-01-19T12:00:00.000Z');
+  assert.equal(hasAccess('paga-1'), true);
+
+  // Renovar suma desde el vencimiento vigente, no desde hoy.
+  renewAccess('paga-1', 3, 'owner-1', new Date('2027-01-10T12:00:00Z'));
+  entry = listAccess().find((a) => a.userId === 'paga-1');
+  assert.equal(entry.expiresAt, '2027-04-19T12:00:00.000Z');
+
+  createOverlay({ userId: 'paga-1', player: { id: 'P-1', label: 'P#1' }, snapshot: snap({ general: {} }) });
+  const avisos = [];
+  const notify = async (x) => avisos.push(x);
+  await checkExpirations({ now: new Date('2027-04-17T12:00:00Z'), notify });
+  await checkExpirations({ now: new Date('2027-04-18T12:00:00Z'), notify });
+  assert.equal(avisos.length, 1);
+  assert.equal(avisos[0].userId, 'paga-1');
+
+  const r = await checkExpirations({ now: new Date('2027-04-20T12:00:00Z'), notify });
+  assert.deepEqual(r.expired, ['paga-1']);
+  assert.equal(hasAccess('paga-1'), false);
+  assert.equal(getOverlay('paga-1'), null);
+  entry = listAccess().find((a) => a.userId === 'paga-1');
+  assert.equal(entry.status, 'expired');
+
+  // Reactivar vencida suma desde hoy.
+  renewAccess('paga-1', 1, 'owner-1', new Date('2027-05-01T12:00:00Z'));
+  entry = listAccess().find((a) => a.userId === 'paga-1');
+  assert.equal(entry.status, 'active');
+  assert.equal(entry.expiresAt, '2027-06-01T12:00:00.000Z');
+});
+
+test('autorización antigua sin fecha queda sin vencimiento', async () => {
+  const { grantAccess, checkExpirations, hasAccess, listAccess } = require('../src/overlay');
+  grantAccess('antigua-1', 'owner-1');
+  const r = await checkExpirations({ now: new Date('2030-01-01T00:00:00Z') });
+  assert.ok(!r.expired.includes('antigua-1'));
+  assert.equal(hasAccess('antigua-1'), true);
+  assert.equal(listAccess().find((a) => a.userId === 'antigua-1').expiresAt, undefined);
+});

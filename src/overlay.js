@@ -51,19 +51,100 @@ function isOwner(userId) {
   return Boolean(owner && String(userId) === owner);
 }
 
-function hasAccess(userId) {
-  return isOwner(userId) || Boolean(loadStore().access[String(userId)]);
+const ACCESS_MONTHS = [1, 2, 3, 6, 12];
+
+function validMonths(months) {
+  const n = Number(months);
+  return ACCESS_MONTHS.includes(n) ? n : 1;
 }
 
-function grantAccess(userId, grantedBy) {
+function addMonths(date, months) {
+  const d = new Date(date);
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + validMonths(months));
+  const lastDay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, lastDay));
+  return d;
+}
+
+function accessActive(info, now = Date.now()) {
+  if (!info || info.status === 'expired') return false;
+  if (!info.expiresAt) return true;
+  return new Date(info.expiresAt).getTime() > now;
+}
+
+function hasAccess(userId) {
+  return isOwner(userId) || accessActive(loadStore().access[String(userId)]);
+}
+
+// months=null conserva el comportamiento antiguo (sin vencimiento) para
+// autorizaciones hechas por comando; el panel siempre manda meses.
+function grantAccess(userId, grantedBy, months = null, now = new Date()) {
   const store = loadStore();
   const id = String(userId);
-  const existed = Boolean(store.access[id]);
-  if (!existed) {
-    store.access[id] = { grantedAt: new Date().toISOString(), grantedBy: String(grantedBy) };
-    saveStore();
+  const existing = store.access[id];
+  if (existing && accessActive(existing, now.getTime()) && months == null) return false;
+  if (existing && accessActive(existing, now.getTime()) && existing.expiresAt) {
+    return renewAccess(userId, months, grantedBy, now);
   }
-  return !existed;
+  const entry = existing || { grantedAt: now.toISOString(), grantedBy: String(grantedBy) };
+  entry.status = 'active';
+  delete entry.expiredAt;
+  if (months != null) {
+    entry.months = validMonths(months);
+    entry.expiresAt = addMonths(now, months).toISOString();
+    delete entry.expiryNoticeFor;
+  }
+  store.access[id] = entry;
+  saveStore();
+  return true;
+}
+
+function renewAccess(userId, months, renewedBy, now = new Date()) {
+  const store = loadStore();
+  const id = String(userId);
+  const entry = store.access[id] || { grantedAt: now.toISOString(), grantedBy: String(renewedBy) };
+  const current = entry.expiresAt ? new Date(entry.expiresAt) : null;
+  const base = current && current.getTime() > now.getTime() ? current : now;
+  entry.months = validMonths(months);
+  entry.expiresAt = addMonths(base, months).toISOString();
+  entry.status = 'active';
+  entry.renewedAt = now.toISOString();
+  entry.renewedBy = String(renewedBy);
+  delete entry.expiredAt;
+  delete entry.expiryNoticeFor;
+  store.access[id] = entry;
+  saveStore();
+  return entry;
+}
+
+// Aviso 3 días antes (una vez por vencimiento) y corte automático al vencer.
+async function checkExpirations({ now = new Date(), notify } = {}) {
+  const store = loadStore();
+  const nowMs = now.getTime();
+  const result = { notified: [], expired: [] };
+  let changed = false;
+  for (const [userId, info] of Object.entries(store.access)) {
+    if (!info.expiresAt || info.status === 'expired') continue;
+    const expiresMs = new Date(info.expiresAt).getTime();
+    if (expiresMs <= nowMs) {
+      info.status = 'expired';
+      info.expiredAt = now.toISOString();
+      delete store.overlays[userId];
+      result.expired.push(userId);
+      changed = true;
+    } else if (expiresMs - nowMs <= 3 * 24 * 60 * 60 * 1000 && info.expiryNoticeFor !== info.expiresAt) {
+      info.expiryNoticeFor = info.expiresAt;
+      changed = true;
+      result.notified.push(userId);
+      if (notify) {
+        await notify({ userId, expiresAt: info.expiresAt, lang: store.overlays[userId]?.lang || 'es' }).catch(() => {});
+      }
+    }
+  }
+  if (changed) saveStore();
+  return result;
 }
 
 // Quitar el acceso también borra el overlay: el enlace deja de funcionar.
@@ -104,7 +185,7 @@ function listRequests() {
   return loadStore().requests.filter((r) => r.status === 'pending');
 }
 
-function resolveRequest(id, status, resolvedBy) {
+function resolveRequest(id, status, resolvedBy, months = 1) {
   const store = loadStore();
   const request = store.requests.find((r) => r.id === String(id) && r.status === 'pending');
   if (!request) return null;
@@ -112,7 +193,7 @@ function resolveRequest(id, status, resolvedBy) {
   request.resolvedAt = new Date().toISOString();
   request.resolvedBy = String(resolvedBy);
   saveStore();
-  if (status === 'approved') grantAccess(request.userId, resolvedBy);
+  if (status === 'approved') grantAccess(request.userId, resolvedBy, months);
   return request;
 }
 
@@ -172,7 +253,8 @@ function getOverlay(userId) {
 
 function findByToken(token) {
   if (!token || token.length < 20) return null;
-  return Object.values(loadStore().overlays).find((o) => o.token === token) || null;
+  const record = Object.values(loadStore().overlays).find((o) => o.token === token) || null;
+  return record && hasAccess(record.userId) ? record : null;
 }
 
 function deleteOverlay(userId) {
@@ -489,7 +571,7 @@ async function refreshOverlay(record) {
 
 async function refreshAll() {
   for (const record of Object.values(loadStore().overlays)) {
-    await refreshOverlay(record);
+    if (hasAccess(record.userId)) await refreshOverlay(record);
   }
 }
 
@@ -588,8 +670,7 @@ function startOverlayServer({ port = Number(process.env.OVERLAY_PORT || 8787), h
   listRequests,
   resolveRequest,
     grantAccess,
-    listRequests,
-    resolveRequest,
+    renewAccess,
     revokeAccess,
     getOverlay,
     adminSetupTokenValid,
@@ -656,6 +737,10 @@ module.exports = {
   isOwner,
   hasAccess,
   grantAccess,
+  renewAccess,
+  checkExpirations,
+  accessActive,
+  addMonths,
   revokeAccess,
   listAccess,
   addRequest,

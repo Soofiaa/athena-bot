@@ -109,15 +109,15 @@ function page(title, body, wide = false) {
 *{box-sizing:border-box}body{margin:0;font-family:Inter,Arial,sans-serif;background:#07111f;color:#eef4ff}
 main{max-width:760px;margin:0 auto;padding:48px 20px}main.wide{max-width:1120px}h1{font-size:34px;margin:0 0 8px}
 .sub{color:#a9bad2;line-height:1.5}.card{background:#0d1c31;border:1px solid #213a5c;border-radius:18px;padding:24px;margin-top:24px}
-label{display:block;font-weight:700;margin-bottom:8px}input{width:100%;padding:13px 14px;border-radius:10px;border:1px solid #335176;background:#07111f;color:#fff;font-size:16px}
+label{display:block;font-weight:700;margin-bottom:8px}input,select{width:100%;padding:13px 14px;border-radius:10px;border:1px solid #335176;background:#07111f;color:#fff;font-size:16px}
 button,.btn{display:inline-block;border:0;border-radius:10px;padding:12px 18px;background:#f47b20;color:#fff;font-weight:800;cursor:pointer;text-decoration:none}
 button.secondary{background:#213a5c}button.danger{background:#8f2d2d}.row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:14px 0;border-top:1px solid #213a5c;flex-wrap:wrap}
 .row:first-child{border-top:0}.muted{color:#93a7c2;font-size:14px}.ok{color:#65d98a}.err{color:#ff8f8f}
 form.inline{display:inline}.btns{display:flex;gap:10px;flex-wrap:wrap}.cols{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}@media(max-width:820px){.cols{grid-template-columns:1fr}}h2{margin-top:0}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
-.summary-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:24px}.summary-card{background:#0d1c31;border:1px solid #213a5c;border-radius:16px;padding:18px 20px}.summary-card span{display:block;color:#93a7c2;font-size:14px}.summary-card strong{display:block;color:#f47b20;font-size:30px;line-height:1.15;margin-top:4px}
+.summary-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:24px}.summary-card{background:#0d1c31;border:1px solid #213a5c;border-radius:16px;padding:18px 20px}.summary-card span{display:block;color:#93a7c2;font-size:14px}.summary-card strong{display:block;color:#f47b20;font-size:30px;line-height:1.15;margin-top:4px}
 .tabs{display:flex;gap:10px;margin-top:24px;flex-wrap:wrap}.tabs button{background:#213a5c;color:#eef4ff}.tabs button.active{background:#f47b20;color:#fff}.badge{display:inline-block;background:#fff;color:#b3540a;border-radius:999px;padding:1px 9px;margin-left:8px;font-size:13px}.tabpane{display:none}.tabpane.on{display:block}
-.searchbox{margin:0 0 8px}.searchbox label{font-size:14px}.no-results{display:none;color:#93a7c2;padding:16px 0 4px}.result-count{color:#93a7c2;font-size:14px;margin-top:10px}
-@media(max-width:640px){.summary-strip{grid-template-columns:1fr}.summary-card{display:flex;align-items:center;justify-content:space-between}.summary-card strong{margin-top:0}}
+.searchbox{margin:0 0 8px}.searchbox label{font-size:14px}.no-results{display:none;color:#93a7c2;padding:16px 0 4px}.result-count{color:#93a7c2;font-size:14px;margin-top:10px}.warn{color:#ffc46b;font-weight:700}.expired{color:#ff8f8f;font-weight:700}select{padding:11px;border-radius:10px;border:1px solid #335176;background:#07111f;color:#fff;font-size:15px}.months{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.months select{width:auto}
+@media(max-width:820px){.summary-strip{grid-template-columns:repeat(2,1fr)}}@media(max-width:640px){.summary-strip{grid-template-columns:1fr}.summary-card{display:flex;align-items:center;justify-content:space-between}.summary-card strong{margin-top:0}}
 </style></head><body><main${wide ? ' class="wide"' : ''}>${body}</main></body></html>`;
 }
 
@@ -131,7 +131,11 @@ async function discordUser(userId) {
   return res.json();
 }
 
-function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay, adminSetupTokenValid, consumeAdminSetupToken, listRequests, resolveRequest }) {
+function monthsSelect(name = 'months') {
+  return `<label class="muted">Meses <select name="${name}">${[1, 2, 3, 6, 12].map((m) => `<option value="${m}">${m} ${m === 1 ? 'mes' : 'meses'}</option>`).join('')}</select></label>`;
+}
+
+function createAdminHandler({ listAccess, grantAccess, renewAccess, revokeAccess, getOverlay, adminSetupTokenValid, consumeAdminSetupToken, listRequests, resolveRequest }) {
   return async function handleAdmin(req, res, url) {
     if (!url.pathname.startsWith('/admin')) return false;
     const c = config();
@@ -266,12 +270,15 @@ function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay,
           if (!user) message = 'No encontré esa cuenta de Discord.';
           else if (user.bot) message = 'Esa cuenta es un bot; el acceso es para personas.';
           else {
-            temporary = grantAccess(userId, session.userId);
-            message = temporary
-              ? `Acceso autorizado para ${user.global_name || user.username}.`
-              : 'Esa persona ya tenía acceso.';
+            temporary = grantAccess(userId, session.userId, form.get('months'));
+            message = `Acceso autorizado para ${user.global_name || user.username} por ${form.get('months') || 1} mes(es).`;
           }
         }
+      } else if (action === 'renew') {
+        const entry = renewAccess ? renewAccess(userId, form.get('months'), session.userId) : null;
+        message = entry
+          ? `Renovado: acceso hasta el ${new Date(entry.expiresAt).toLocaleDateString('es-CL')}.`
+          : 'No se pudo renovar.';
       } else if (action === 'revoke') {
         if (userId === c.ownerId) message = 'No puedes quitarte el acceso a ti misma.';
         else {
@@ -294,7 +301,7 @@ function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay,
         return true;
       }
       const action = form.get('action');
-      const resolved = resolveRequest(form.get('request_id'), action === 'approve' ? 'approved' : 'rejected', session.userId);
+      const resolved = resolveRequest(form.get('request_id'), action === 'approve' ? 'approved' : 'rejected', session.userId, form.get('months'));
       const message = resolved
         ? (action === 'approve' ? `Pedido aprobado: ${resolved.tag} ya puede activar su overlay.` : `Pedido rechazado: ${resolved.tag}.`)
         : 'Ese pedido ya no está pendiente.';
@@ -313,20 +320,37 @@ function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay,
         const name = user ? (user.global_name || user.username) : 'Cuenta de Discord';
         if (overlay) activeOverlays += 1;
         const searchText = esc(`${name} ${user?.username || ''} ${entry.userId} ${overlay?.player?.label || ''}`).toLowerCase();
-        rows.push(`<div class="row searchable" data-search="${searchText}"><div><strong>${esc(name)}</strong><div class="muted">ID ${entry.userId}${overlay?.player?.label ? ` · ${esc(overlay.player.label)}` : ''} · ${overlay ? 'overlay activo' : 'sin overlay todavía'}</div></div>
+        const expired = entry.status === 'expired' || (entry.expiresAt && new Date(entry.expiresAt).getTime() <= Date.now());
+        const daysLeft = entry.expiresAt ? Math.ceil((new Date(entry.expiresAt).getTime() - Date.now()) / 86400000) : null;
+        const expiryText = !entry.expiresAt
+          ? 'sin vencimiento'
+          : expired
+            ? `<span class="expired">vencida el ${new Date(entry.expiresAt).toLocaleDateString('es-CL')}</span>`
+            : `hasta el ${new Date(entry.expiresAt).toLocaleDateString('es-CL')} (${daysLeft} ${daysLeft === 1 ? 'día' : 'días'})${entry.months ? ` · ${entry.months} ${entry.months === 1 ? 'mes' : 'meses'}` : ''}${daysLeft <= 7 ? ' <span class="warn">· vence pronto</span>' : ''}`;
+        rows.push(`<div class="row searchable" data-search="${searchText}"><div><strong>${esc(name)}</strong><div class="muted">ID ${entry.userId}${overlay?.player?.label ? ` · ${esc(overlay.player.label)}` : ''} · ${overlay ? 'overlay activo' : 'sin overlay todavía'} · ${expiryText}</div></div>
+          <span class="btns">
+          <form class="inline months" method="post" action="/admin/access">
+            <input type="hidden" name="csrf" value="${csrf}">
+            <input type="hidden" name="action" value="renew">
+            <input type="hidden" name="user_id" value="${entry.userId}">
+            ${monthsSelect()}
+            <button type="submit">${expired ? 'Reactivar' : 'Renovar'}</button>
+          </form>
           <form class="inline" method="post" action="/admin/access">
             <input type="hidden" name="csrf" value="${csrf}">
             <input type="hidden" name="action" value="revoke">
             <input type="hidden" name="user_id" value="${entry.userId}">
             <button class="danger" type="submit">Quitar acceso</button>
-          </form></div>`);
+          </form></span></div>`);
       }
       const pending = listRequests ? listRequests() : [];
+      const activeCount = allowed.filter((e) => e.status !== 'expired' && (!e.expiresAt || new Date(e.expiresAt).getTime() > Date.now())).length;
+      const expiringSoon = allowed.filter((e) => e.expiresAt && e.status !== 'expired' && new Date(e.expiresAt).getTime() > Date.now() && new Date(e.expiresAt).getTime() - Date.now() <= 7 * 86400000).length;
       const requestRows = pending.map((r) => `<div class="row searchable" data-search="${esc(`${r.tag} ${r.userId} ${r.guildName || ''}`).toLowerCase()}"><div><strong>${esc(r.tag)}</strong><div class="muted">ID ${r.userId}${r.guildName ? ` · desde ${esc(r.guildName)}` : ''} · ${new Date(r.requestedAt).toLocaleString('es-CL')}</div></div>
           <form class="inline" method="post" action="/admin/requests">
             <input type="hidden" name="csrf" value="${csrf}">
             <input type="hidden" name="request_id" value="${r.id}">
-            <span class="btns"><button type="submit" name="action" value="approve">Autorizar</button>
+            <span class="btns months">${monthsSelect()}<button type="submit" name="action" value="approve">Autorizar</button>
             <button class="danger" type="submit" name="action" value="reject">Rechazar</button></span>
           </form></div>`);
       const msg = url.searchParams.get('msg');
@@ -337,7 +361,8 @@ function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay,
         ${msg ? `<p class="ok" id="admin-msg" role="status">${msg.replace(/[<>&"]/g, '')}</p>` : ''}
         <div class="summary-strip" aria-label="Resumen">
           <div class="summary-card"><span>Pedidos pendientes</span><strong>${pending.length}</strong></div>
-          <div class="summary-card"><span>Personas autorizadas</span><strong>${allowed.length}</strong></div>
+          <div class="summary-card"><span>Personas autorizadas</span><strong>${activeCount}</strong></div>
+          <div class="summary-card"><span>Vencen pronto</span><strong>${expiringSoon}</strong></div>
           <div class="summary-card"><span>Overlays activos</span><strong>${activeOverlays}</strong></div>
         </div>
         <div class="tabs" role="tablist">
@@ -361,7 +386,7 @@ function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay,
             <label for="user_id">ID de Discord de la persona</label>
             <input id="user_id" name="user_id" inputmode="numeric" autocomplete="off" placeholder="123456789012345678" required>
             <p class="muted">En Discord: clic derecho sobre su nombre → Copiar ID de usuario. Necesita tener activado el modo desarrollador.</p>
-            <button type="submit">Autorizar</button>
+            <div class="months">${monthsSelect()}<button type="submit">Autorizar</button></div>
           </form>
         </section></div>
         <div><section class="card">

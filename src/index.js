@@ -22,7 +22,7 @@ const { fetchShop, formatPrice, SHOP_URL, OFFICIAL_SHOP_URL } = require('./shop'
 const { onStatusChange } = require('./api');
 const { fetchNews, isSeasonNews } = require('./news');
 const { tx, numberLocale } = require('./locale');
-const { startOverlayServer, refreshAll } = require('./overlay');
+const { startOverlayServer, refreshAll, checkExpirations } = require('./overlay');
 
 const NEWS_INTERVAL_MS = 6 * 60 * 60 * 1000; // las temporadas no cambian cada 30 min: revisar cada 6 h
 
@@ -366,6 +366,19 @@ client.once(Events.ClientReady, async (c) => {
   setInterval(checkShop, INTERVAL_MS);
   setInterval(checkSeasons, NEWS_INTERVAL_MS);
   startOverlayServer({ onFailure: async (record) => { const user = await client.users.fetch(record.userId).catch(() => null); if (user) await user.send('Athena no pudo actualizar tu overlay de OBS. El widget sigue mostrando el último dato conocido; revisa que tu perfil de Overwatch siga público.').catch(() => {}); } });
+  const revisarVencimientos = () => checkExpirations({
+    notify: async ({ userId, expiresAt, lang }) => {
+      const user = await client.users.fetch(userId).catch(() => null);
+      if (!user) return;
+      const fecha = new Date(expiresAt).toLocaleDateString(lang === 'en' ? 'en-US' : 'es-CL', { timeZone: 'America/Santiago' });
+      const texto = lang === 'en'
+        ? `Hi! Your Athena OBS overlay access expires on ${fecha}. To renew, pay 2,990 Chilean pesos (CLP) per month via PayPal (https://www.paypal.com/paypalme/sofiamenzeldev) and write your Discord name in the payment note. If it expires, the overlay link stops working until it is renewed.`
+        : `¡Hola! Tu acceso al overlay de OBS de Athena vence el ${fecha}. Para renovar, paga $2.990 pesos chilenos (CLP) por mes por PayPal (https://www.paypal.com/paypalme/sofiamenzeldev) y escribe tu nombre de Discord en la nota del pago. Si vence, el enlace del overlay deja de funcionar hasta renovarlo.`;
+      await user.send(texto).catch(() => {});
+    },
+  }).catch((err) => console.error('Error revisando vencimientos:', err.message));
+  revisarVencimientos();
+  setInterval(revisarVencimientos, 60 * 60 * 1000);
   refreshAll().catch((err) => console.error('Error actualizando overlays:', err.message));
   setInterval(() => refreshAll().catch((err) => console.error('Error actualizando overlays:', err.message)), Number(process.env.OVERLAY_REFRESH_MINUTES || 10) * 60 * 1000);
 });
