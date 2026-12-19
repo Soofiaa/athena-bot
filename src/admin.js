@@ -140,7 +140,7 @@ async function discordUser(userId) {
 }
 
 function monthsSelect(name = 'months') {
-  return `<label class="muted">Meses <select name="${name}">${[1, 2, 3, 6, 12].map((m) => `<option value="${m}">${m} ${m === 1 ? 'mes' : 'meses'}</option>`).join('')}<option value="none">Sin vencimiento</option></select></label>`;
+  return `<select name="${name}" aria-label="Meses">${[1, 2, 3, 6, 12].map((m) => `<option value="${m}">${m} ${m === 1 ? 'mes' : 'meses'}</option>`).join('')}<option value="none">Sin vencimiento</option></select>`;
 }
 
 
