@@ -313,7 +313,7 @@ test('panel sin recarga: acciones responden JSON y vista parcial', async () => {
   assert.match(full.out, /id="admin-app"/);
   // Acciones de la fila expandida en una sola línea: selector angosto,
   // botones compactos y sin salto (solo apila en pantallas muy angostas).
-  assert.match(full.out, /\.crow \.acts\{display:none;gap:8px;flex-wrap:wrap/);
+  assert.match(full.out, /\.crow \.acts\{display:none;gap:8px;flex-wrap:nowrap/);
   assert.match(full.out, /\.months select\{width:104px/);
   assert.match(full.out, /\.crow \.acts button\{padding:10px 10px;font-size:13px;white-space:nowrap\}/);
   assert.match(full.out, /X-Admin-Fetch/);
@@ -371,6 +371,12 @@ test('panel: el estado de vencimiento no se repite entre texto y pastilla', asyn
   const normalDate = new Date(at(60)).toLocaleDateString('es-CL');
   assert.equal(count(new RegExp(normalDate.replace(/[-/]/g, '[-/]'), 'g')), 1);
   assert.match(out, /quedan 60 días · 3 meses/);
+  // Botones cortos en una línea, con confirmación al quitar.
+  assert.match(out, />Poner</);
+  assert.doesNotMatch(out, />Poner vencimiento</);
+  assert.match(out, />Quitar</);
+  assert.doesNotMatch(out, />Quitar acceso</);
+  assert.match(out, /onsubmit="return confirm\('¿Quitar el acceso de /);
 });
 
 test('pausa: apaga el overlay, congela el vencimiento y reanudar corre la fecha', async () => {

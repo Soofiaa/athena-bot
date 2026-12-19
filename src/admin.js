@@ -128,7 +128,7 @@ form.inline{display:inline}.btns{display:flex;gap:10px;flex-wrap:wrap}.cols{disp
 .pill{display:inline-block;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:700;background:#213a5c;color:#cfe0f5;white-space:nowrap}.pill.expired{background:#8f2d2d;color:#ffd7d7}.pill.soon{background:#8a5a12;color:#ffe2ad}.pill.none{background:#1d4d33;color:#b9f0cd}.pill.paused{background:#334155;color:#cbd5e1}
 .crow{border-top:1px solid #213a5c;padding:10px 0}.crow:first-child{border-top:0}
 .crow-head{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;width:100%}
-.crow .acts{display:none;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;background:#0a1830;border:1px solid #213a5c;border-radius:12px;padding:10px}
+.crow .acts{display:none;gap:8px;flex-wrap:nowrap;overflow-x:auto;align-items:center;margin-top:10px;background:#0a1830;border:1px solid #213a5c;border-radius:12px;padding:10px}
 .crow.open .acts{display:flex}
 .crow .acts form{display:flex;gap:8px;align-items:center;min-width:0}
 .crow .acts button{padding:10px 10px;font-size:13px;white-space:nowrap}
@@ -493,13 +493,13 @@ function createAdminHandler({ listAccess, grantAccess, renewAccess, pauseAccess,
             <input type="hidden" name="action" value="renew">
             <input type="hidden" name="user_id" value="${entry.userId}">
             ${monthsSelect()}
-            <button type="submit">${expired ? 'Reactivar' : entry.expiresAt ? 'Renovar' : 'Poner vencimiento'}</button>
+            <button type="submit">${expired ? 'Reactivar' : entry.expiresAt ? 'Renovar' : 'Poner'}</button>
           </form>${pauseForm}
-          <form class="inline" method="post" action="/admin/access">
+          <form class="inline" method="post" action="/admin/access" onsubmit="return confirm('¿Quitar el acceso de ${esc(name)}? Se borra su overlay y su enlace deja de funcionar.')">
             <input type="hidden" name="csrf" value="${csrf}">
             <input type="hidden" name="action" value="revoke">
             <input type="hidden" name="user_id" value="${entry.userId}">
-            <button class="danger" type="submit">Quitar acceso</button>
+            <button class="danger" type="submit" title="Quitar acceso">Quitar</button>
           </form></div></div>`);
       }
       const pending = [...(listRequests ? listRequests() : [])].sort((a, b) => new Date(a.requestedAt) - new Date(b.requestedAt));
