@@ -415,8 +415,19 @@ function panelConfig(lang) {
   };
 }
 
+
+// Idioma de quien toca el botón, según su Discord: inglés o español;
+// cualquier otro idioma usa el idioma configurado del servidor.
+// Independiente del idioma de avisos elegido en el panel.
+function langPersona(interaction) {
+  const locale = String(interaction.locale || '').toLowerCase();
+  if (locale.startsWith('en')) return 'en';
+  if (locale.startsWith('es')) return 'es';
+  return getLang(interaction.guildId);
+}
+
 async function manejarBotones(interaction) {
-  const lang = getLang(interaction.guildId);
+  const lang = langPersona(interaction);
   const t = tx(lang);
   const esAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild);
 
@@ -436,7 +447,7 @@ async function manejarBotones(interaction) {
     }
     const nuevo = interaction.values[0];
     setLang(interaction.guildId, nuevo);
-    await interaction.update({ ...panelConfig(nuevo), ephemeral: undefined });
+    await interaction.update({ ...panelConfig(lang), ephemeral: undefined });
     return true;
   }
 
