@@ -401,7 +401,11 @@ function createAdminHandler({ listAccess, grantAccess, renewAccess, revokeAccess
     }
 
     if (url.pathname === '/admin' && req.method === 'GET') {
-      const allowed = listAccess();
+      const allowed = [...listAccess()].sort((a, b) => {
+        const ta = a.expiresAt ? new Date(a.expiresAt).getTime() : Infinity;
+        const tb = b.expiresAt ? new Date(b.expiresAt).getTime() : Infinity;
+        return ta - tb;
+      });
       const esc = (v) => String(v || '').replace(/[<>&"]/g, '');
       const rows = [];
       let activeOverlays = 0;
@@ -434,7 +438,7 @@ function createAdminHandler({ listAccess, grantAccess, renewAccess, revokeAccess
             <button class="danger" type="submit">Quitar acceso</button>
           </form></span></div>`);
       }
-      const pending = listRequests ? listRequests() : [];
+      const pending = [...(listRequests ? listRequests() : [])].sort((a, b) => new Date(a.requestedAt) - new Date(b.requestedAt));
       const activeCount = allowed.filter((e) => e.status !== 'expired' && (!e.expiresAt || new Date(e.expiresAt).getTime() > Date.now())).length;
       const expiringSoon = allowed.filter((e) => e.expiresAt && e.status !== 'expired' && new Date(e.expiresAt).getTime() > Date.now() && new Date(e.expiresAt).getTime() - Date.now() <= 7 * 86400000).length;
       const requestRows = pending.map((r) => `<div class="row searchable" data-search="${esc(`${r.tag} ${r.userId} ${r.guildName || ''}`).toLowerCase()}"><div><strong>${esc(r.tag)}</strong><div class="muted">ID ${r.userId}${r.guildName ? ` · desde ${esc(r.guildName)}` : ''} · ${new Date(r.requestedAt).toLocaleString('es-CL')}</div></div>
