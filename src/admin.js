@@ -125,8 +125,16 @@ form.inline{display:inline}.btns{display:flex;gap:10px;flex-wrap:wrap}.cols{disp
 .summary-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:24px}.summary-card{background:#0d1c31;border:1px solid #213a5c;border-radius:16px;padding:18px 20px}.summary-card span{display:block;color:#93a7c2;font-size:14px}.summary-card strong{display:block;color:#f47b20;font-size:30px;line-height:1.15;margin-top:4px}
 .tabs{display:flex;gap:10px;margin-top:24px;flex-wrap:wrap}.tabs button{background:#213a5c;color:#eef4ff}.tabs button.active{background:#f47b20;color:#fff}.badge{display:inline-block;background:#fff;color:#b3540a;border-radius:999px;padding:1px 9px;margin-left:8px;font-size:13px}.tabpane{display:none}.tabpane.on{display:block}
 .searchbox{margin:0 0 8px}.searchbox label{font-size:14px}.no-results{display:none;color:#93a7c2;padding:16px 0 4px}.result-count{color:#93a7c2;font-size:14px;margin-top:10px}.warn{color:#ffc46b;font-weight:700}.expired{color:#ff8f8f;font-weight:700}select{padding:11px;border-radius:10px;border:1px solid #335176;background:#07111f;color:#fff;font-size:15px}.months{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.months select{width:auto}
+.pill{display:inline-block;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:700;background:#213a5c;color:#cfe0f5;white-space:nowrap}.pill.expired{background:#8f2d2d;color:#ffd7d7}.pill.soon{background:#8a5a12;color:#ffe2ad}.pill.none{background:#1d4d33;color:#b9f0cd}
+.crow{border-top:1px solid #213a5c;padding:10px 0}.crow:first-child{border-top:0}
+.crow-head{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;width:100%}
+.crow .acts{display:none;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px;background:#0a1830;border:1px solid #213a5c;border-radius:12px;padding:12px}
+.crow.open .acts{display:flex}
+button.expandable{width:100%;text-align:left;background:none;color:#eef4ff;padding:2px 0;font-weight:400;border-radius:8px}
+button.expandable .chev{color:#f47b20;font-weight:800;font-size:20px;line-height:1}
+.crow.open button.expandable .chev{transform:rotate(90deg);display:inline-block}
 @media(max-width:820px){.summary-strip{grid-template-columns:repeat(2,1fr)}}@media(max-width:640px){.summary-strip{grid-template-columns:1fr}.summary-card{display:flex;align-items:center;justify-content:space-between}.summary-card strong{margin-top:0}}
-</style></head><body><main${wide ? ' class="wide"' : ''}>${body}</main></body></html>`;
+</style><noscript><style>.crow .acts{display:flex}button.expandable .chev{display:none}</style></noscript></head><body><main${wide ? ' class="wide"' : ''}>${body}</main></body></html>`;
 }
 
 async function discordUser(userId) {
@@ -150,6 +158,12 @@ function adminScript(clearTemporaryMsg) {
   function showTab(name, btn) {
     document.querySelectorAll('.tabpane').forEach((el) => el.classList.toggle('on', el.id === 'tab-' + name));
     document.querySelectorAll('.tabs button').forEach((el) => el.classList.toggle('active', el === btn || el.dataset.tab === name));
+  }
+  function toggleCrow(btn) {
+    const crow = btn.closest('.crow');
+    if (!crow) return;
+    const open = crow.classList.toggle('open');
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   }
   function filterList(prefix, value) {
     const q = String(value || '').trim().toLowerCase();
@@ -423,8 +437,15 @@ function createAdminHandler({ listAccess, grantAccess, renewAccess, revokeAccess
           : expired
             ? `<span class="expired">vencida el ${new Date(entry.expiresAt).toLocaleDateString('es-CL')}</span>`
             : `hasta el ${new Date(entry.expiresAt).toLocaleDateString('es-CL')} (${daysLeft} ${daysLeft === 1 ? 'día' : 'días'})${entry.months ? ` · ${entry.months} ${entry.months === 1 ? 'mes' : 'meses'}` : ''}${daysLeft <= 7 ? ' <span class="warn">· vence pronto</span>' : ''}`;
-        rows.push(`<div class="row searchable" data-search="${searchText}"><div><strong>${esc(name)}</strong><div class="muted">ID ${entry.userId}${overlay?.player?.label ? ` · ${esc(overlay.player.label)}` : ''} · ${overlay ? 'overlay activo' : 'sin overlay todavía'} · ${expiryText}</div></div>
-          <span class="btns">
+        const pill = expired
+          ? '<span class="pill expired">Vencida</span>'
+          : !entry.expiresAt
+            ? '<span class="pill none">Sin vencimiento</span>'
+            : daysLeft <= 7
+              ? '<span class="pill soon">Vence pronto</span>'
+              : `<span class="pill">${new Date(entry.expiresAt).toLocaleDateString('es-CL')}</span>`;
+        rows.push(`<div class="crow searchable" data-search="${searchText}"><button type="button" class="expandable" aria-expanded="false" onclick="toggleCrow(this)"><span class="crow-head"><span><strong>${esc(name)}</strong><span class="muted" style="display:block">ID ${entry.userId}${overlay?.player?.label ? ` · ${esc(overlay.player.label)}` : ''} · ${overlay ? 'overlay activo' : 'sin overlay todavía'} · ${expiryText}</span></span><span class="btns">${pill}<span class="chev" aria-hidden="true">›</span></span></span></button>
+          <div class="acts">
           <form class="inline months" method="post" action="/admin/access">
             <input type="hidden" name="csrf" value="${csrf}">
             <input type="hidden" name="action" value="renew">
@@ -437,18 +458,18 @@ function createAdminHandler({ listAccess, grantAccess, renewAccess, revokeAccess
             <input type="hidden" name="action" value="revoke">
             <input type="hidden" name="user_id" value="${entry.userId}">
             <button class="danger" type="submit">Quitar acceso</button>
-          </form></span></div>`);
+          </form></div></div>`);
       }
       const pending = [...(listRequests ? listRequests() : [])].sort((a, b) => new Date(a.requestedAt) - new Date(b.requestedAt));
       const activeCount = allowed.filter((e) => e.status !== 'expired' && (!e.expiresAt || new Date(e.expiresAt).getTime() > Date.now())).length;
       const expiringSoon = allowed.filter((e) => e.expiresAt && e.status !== 'expired' && new Date(e.expiresAt).getTime() > Date.now() && new Date(e.expiresAt).getTime() - Date.now() <= 7 * 86400000).length;
-      const requestRows = pending.map((r) => `<div class="row searchable" data-search="${esc(`${r.tag} ${r.userId} ${r.guildName || ''}`).toLowerCase()}"><div><strong>${esc(r.tag)}</strong><div class="muted">ID ${r.userId}${r.guildName ? ` · desde ${esc(r.guildName)}` : ''} · ${new Date(r.requestedAt).toLocaleString('es-CL')}</div></div>
-          <form class="inline" method="post" action="/admin/requests">
+      const requestRows = pending.map((r) => `<div class="crow searchable" data-search="${esc(`${r.tag} ${r.userId} ${r.guildName || ''}`).toLowerCase()}"><button type="button" class="expandable" aria-expanded="false" onclick="toggleCrow(this)"><span class="crow-head"><span><strong>${esc(r.tag)}</strong><span class="muted" style="display:block">ID ${r.userId}${r.guildName ? ` · desde ${esc(r.guildName)}` : ''} · ${new Date(r.requestedAt).toLocaleString('es-CL')}</span></span><span class="btns"><span class="pill soon">Pendiente</span><span class="chev" aria-hidden="true">›</span></span></span></button>
+          <div class="acts"><form class="inline" method="post" action="/admin/requests">
             <input type="hidden" name="csrf" value="${csrf}">
             <input type="hidden" name="request_id" value="${r.id}">
             <span class="btns months">${monthsSelect()}<button type="submit" name="action" value="approve">Autorizar</button>
             <button class="danger" type="submit" name="action" value="reject">Rechazar</button></span>
-          </form></div>`);
+          </form></div></div>`);
       const msg = url.searchParams.get('msg');
       const temporary = url.searchParams.get('tmp') === '1';
       const panel = `
