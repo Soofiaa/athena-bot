@@ -101,20 +101,24 @@ function send(res, status, body, type = 'text/html; charset=utf-8', headers = {}
   res.end(body);
 }
 
-function page(title, body) {
+function page(title, body, wide = false) {
   return `<!doctype html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>${title} · Athena</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:Inter,Arial,sans-serif;background:#07111f;color:#eef4ff}
-main{max-width:760px;margin:0 auto;padding:48px 20px}h1{font-size:34px;margin:0 0 8px}
+main{max-width:760px;margin:0 auto;padding:48px 20px}main.wide{max-width:1120px}h1{font-size:34px;margin:0 0 8px}
 .sub{color:#a9bad2;line-height:1.5}.card{background:#0d1c31;border:1px solid #213a5c;border-radius:18px;padding:24px;margin-top:24px}
 label{display:block;font-weight:700;margin-bottom:8px}input{width:100%;padding:13px 14px;border-radius:10px;border:1px solid #335176;background:#07111f;color:#fff;font-size:16px}
 button,.btn{display:inline-block;border:0;border-radius:10px;padding:12px 18px;background:#f47b20;color:#fff;font-weight:800;cursor:pointer;text-decoration:none}
-button.secondary{background:#213a5c}button.danger{background:#8f2d2d}.row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:14px 0;border-top:1px solid #213a5c}
+button.secondary{background:#213a5c}button.danger{background:#8f2d2d}.row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:14px 0;border-top:1px solid #213a5c;flex-wrap:wrap}
 .row:first-child{border-top:0}.muted{color:#93a7c2;font-size:14px}.ok{color:#65d98a}.err{color:#ff8f8f}
-form.inline{display:inline}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
-</style></head><body><main>${body}</main></body></html>`;
+form.inline{display:inline}.btns{display:flex;gap:10px;flex-wrap:wrap}.cols{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}@media(max-width:820px){.cols{grid-template-columns:1fr}}h2{margin-top:0}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.summary-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:24px}.summary-card{background:#0d1c31;border:1px solid #213a5c;border-radius:16px;padding:18px 20px}.summary-card span{display:block;color:#93a7c2;font-size:14px}.summary-card strong{display:block;color:#f47b20;font-size:30px;line-height:1.15;margin-top:4px}
+.tabs{display:flex;gap:10px;margin-top:24px;flex-wrap:wrap}.tabs button{background:#213a5c;color:#eef4ff}.tabs button.active{background:#f47b20;color:#fff}.badge{display:inline-block;background:#fff;color:#b3540a;border-radius:999px;padding:1px 9px;margin-left:8px;font-size:13px}.tabpane{display:none}.tabpane.on{display:block}
+.searchbox{margin:0 0 8px}.searchbox label{font-size:14px}.no-results{display:none;color:#93a7c2;padding:16px 0 4px}.result-count{color:#93a7c2;font-size:14px;margin-top:10px}
+@media(max-width:640px){.summary-strip{grid-template-columns:1fr}.summary-card{display:flex;align-items:center;justify-content:space-between}.summary-card strong{margin-top:0}}
+</style></head><body><main${wide ? ' class="wide"' : ''}>${body}</main></body></html>`;
 }
 
 async function discordUser(userId) {
@@ -300,12 +304,16 @@ function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay,
 
     if (url.pathname === '/admin' && req.method === 'GET') {
       const allowed = listAccess();
+      const esc = (v) => String(v || '').replace(/[<>&"]/g, '');
       const rows = [];
+      let activeOverlays = 0;
       for (const entry of allowed) {
         const user = await discordUser(entry.userId);
         const overlay = getOverlay(entry.userId);
         const name = user ? (user.global_name || user.username) : 'Cuenta de Discord';
-        rows.push(`<div class="row"><div><strong>${name}</strong><div class="muted">ID ${entry.userId}${overlay?.player?.label ? ` · ${overlay.player.label}` : ''} · ${overlay ? 'overlay activo' : 'sin overlay todavía'}</div></div>
+        if (overlay) activeOverlays += 1;
+        const searchText = esc(`${name} ${user?.username || ''} ${entry.userId} ${overlay?.player?.label || ''}`).toLowerCase();
+        rows.push(`<div class="row searchable" data-search="${searchText}"><div><strong>${esc(name)}</strong><div class="muted">ID ${entry.userId}${overlay?.player?.label ? ` · ${esc(overlay.player.label)}` : ''} · ${overlay ? 'overlay activo' : 'sin overlay todavía'}</div></div>
           <form class="inline" method="post" action="/admin/access">
             <input type="hidden" name="csrf" value="${csrf}">
             <input type="hidden" name="action" value="revoke">
@@ -314,13 +322,12 @@ function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay,
           </form></div>`);
       }
       const pending = listRequests ? listRequests() : [];
-      const esc = (v) => String(v || '').replace(/[<>&"]/g, '');
       const requestRows = pending.map((r) => `<div class="row"><div><strong>${esc(r.tag)}</strong><div class="muted">ID ${r.userId}${r.guildName ? ` · desde ${esc(r.guildName)}` : ''} · ${new Date(r.requestedAt).toLocaleString('es-CL')}</div></div>
           <form class="inline" method="post" action="/admin/requests">
             <input type="hidden" name="csrf" value="${csrf}">
             <input type="hidden" name="request_id" value="${r.id}">
-            <button type="submit" name="action" value="approve">Autorizar</button>
-            <button class="danger" type="submit" name="action" value="reject">Rechazar</button>
+            <span class="btns"><button type="submit" name="action" value="approve">Autorizar</button>
+            <button class="danger" type="submit" name="action" value="reject">Rechazar</button></span>
           </form></div>`);
       const msg = url.searchParams.get('msg');
       const temporary = url.searchParams.get('tmp') === '1';
@@ -328,11 +335,21 @@ function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay,
         <h1>Acceso al overlay</h1>
         <p class="sub">Solo las personas autorizadas aquí pueden activar su overlay. Quitar el acceso también borra su overlay y revoca su enlace.</p>
         ${msg ? `<p class="ok" id="admin-msg" role="status">${msg.replace(/[<>&"]/g, '')}</p>` : ''}
-        <section class="card">
+        <div class="summary-strip" aria-label="Resumen">
+          <div class="summary-card"><span>Pedidos pendientes</span><strong>${pending.length}</strong></div>
+          <div class="summary-card"><span>Personas autorizadas</span><strong>${allowed.length}</strong></div>
+          <div class="summary-card"><span>Overlays activos</span><strong>${activeOverlays}</strong></div>
+        </div>
+        <div class="tabs" role="tablist">
+          <button type="button" class="active" data-tab="pedidos" onclick="showTab('pedidos',this)">Pedidos${pending.length ? `<span class="badge">${pending.length}</span>` : ''}</button>
+          <button type="button" data-tab="autorizados" onclick="showTab('autorizados',this)">Autorizados</button>
+        </div>
+        <div class="tabpane on" id="tab-pedidos"><section class="card">
           <h2>Pedidos pendientes${pending.length ? ` (${pending.length})` : ''}</h2>
           ${requestRows.length ? requestRows.join('') : '<p class="muted">No hay pedidos esperando.</p>'}
-        </section>
-        <section class="card">
+        </section></div>
+        <div class="tabpane" id="tab-autorizados"><div class="cols">
+        <div><section class="card">
           <h2>Autorizar a alguien</h2>
           <form method="post" action="/admin/access">
             <input type="hidden" name="csrf" value="${csrf}">
@@ -342,13 +359,35 @@ function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay,
             <p class="muted">En Discord: clic derecho sobre su nombre → Copiar ID de usuario. Necesita tener activado el modo desarrollador.</p>
             <button type="submit">Autorizar</button>
           </form>
-        </section>
-        <section class="card">
+        </section></div>
+        <div><section class="card">
           <h2>Personas autorizadas</h2>
-          ${rows.length ? rows.join('') : '<p class="muted">Nadie más tiene acceso todavía.</p>'}
-        </section>
+          <div class="searchbox"><label for="auth-search">Buscar persona autorizada</label>
+          <input id="auth-search" type="search" placeholder="Nombre o ID…" oninput="filterAuthorized(this.value)">
+          <div class="result-count" id="auth-count" aria-live="polite"></div></div>
+          <div id="auth-list">${rows.length ? rows.join('') : '<p class="muted">Nadie más tiene acceso todavía.</p>'}
+          <div class="no-results" id="auth-empty">No hay resultados para esa búsqueda.</div></div>
+        </section></div>
+        </div></div>
+        <script>
+        function showTab(name, btn) {
+          document.querySelectorAll('.tabpane').forEach((el) => el.classList.toggle('on', el.id === 'tab-' + name));
+          document.querySelectorAll('.tabs button').forEach((el) => el.classList.toggle('active', el === btn));
+        }
+        function filterAuthorized(value) {
+          const q = String(value || '').trim().toLowerCase();
+          let shown = 0;
+          document.querySelectorAll('#auth-list .searchable').forEach((el) => {
+            const match = !q || (el.dataset.search || '').includes(q);
+            el.style.display = match ? '' : 'none';
+            if (match) shown += 1;
+          });
+          document.getElementById('auth-empty').style.display = q && shown === 0 ? 'block' : 'none';
+          document.getElementById('auth-count').textContent = q ? shown + (shown === 1 ? ' resultado' : ' resultados') : '';
+        }
+        </script>
         <form method="post" action="/admin/logout" class="actions"><button class="secondary" type="submit">Cerrar sesión</button></form>
-        ${msg && temporary ? `<script>setTimeout(() => { document.getElementById('admin-msg')?.remove(); const u = new URL(location.href); u.searchParams.delete('msg'); u.searchParams.delete('tmp'); history.replaceState(null, '', u); }, 5000);</script>` : ''}`));
+        ${msg && temporary ? `<script>setTimeout(() => { document.getElementById('admin-msg')?.remove(); const u = new URL(location.href); u.searchParams.delete('msg'); u.searchParams.delete('tmp'); history.replaceState(null, '', u); }, 5000);</script>` : ''}`, true));
       return true;
     }
 
