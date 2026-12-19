@@ -162,7 +162,6 @@ const DIVISIONS = {
   gold: 'Oro',
   platinum: 'Platino',
   diamond: 'Diamante',
-  emerald: 'Esmeralda',
   master: 'Maestro',
   grandmaster: 'Gran Maestro',
   champion: 'Campeón',
@@ -173,7 +172,6 @@ const DIVISIONS_EN = {
   gold: 'Gold',
   platinum: 'Platinum',
   diamond: 'Diamond',
-  emerald: 'Emerald',
   master: 'Master',
   grandmaster: 'Grandmaster',
   champion: 'Champion',
@@ -274,7 +272,7 @@ const TEXT = {
     metaWins: 'victorias',
     metaBanned: 'baneado',
     welcome:
-      '👋 **¡Hola! Soy Athena Bot.**\n\n🇪🇸 Bot en **español** e 🇬🇧 **inglés**. El idioma predeterminado del servidor es **español**.\n⚙️ Para cambiarlo, un administrador usa `/idioma` y elige **English**.\n\n🇬🇧 **Hi! I am Athena Bot.** I speak **English** and **Spanish**. The default server language is **Spanish**; an administrator can change it with `/idioma` and choose **English**.',
+      '👋 **¡Hola! Soy Athena Bot.**\n\n🇪🇸 Bot en **español** e 🇬🇧 **inglés**. El idioma predeterminado del servidor es **español**.\n⚙️ **Cómo configurarlo** (un administrador, una sola vez):\n1. `/idioma` para elegir **español** o **English**.\n2. `/configurar` y elige el **canal** de avisos; ahí mismo activas **parches**, **tienda** y **noticias**, y un **rol** a mencionar si quieres.\n3. Listo: los avisos llegan solos a ese canal.\n\n🇬🇧 **Hi! I am Athena Bot.** I speak **English** and **Spanish**. The default server language is **Spanish**.\n⚙️ **How to set it up** (an administrator, just once):\n1. `/idioma` to pick **Spanish** or **English**.\n2. `/configurar` and choose the announcement **channel**; there you also toggle **patches**, **shop** and **news**, plus an optional **role** to mention.\n3. Done: announcements arrive in that channel on their own.',
     langSet: (name) => `✅ Idioma cambiado a **${name}**.`,
     langNoGuild: 'Este comando solo funciona dentro de un servidor.',
     langNoPerm: 'Solo un administrador del servidor puede cambiar el idioma.',
@@ -378,7 +376,7 @@ const TEXT = {
     metaWins: 'wins',
     metaBanned: 'banned',
     welcome:
-      '👋 **Hi! I am Athena Bot.**\n\n🇬🇧 I speak **English** and 🇪🇸 **Spanish**. The default server language is **Spanish**.\n⚙️ To change it, a server administrator uses `/idioma` and picks **English**.\n\n🇪🇸 **¡Hola! Soy Athena Bot.** Hablo **español** e **inglés**; el idioma predeterminado es **español** y un administrador puede cambiarlo con `/idioma`.',
+      '👋 **Hi! I am Athena Bot.**\n\n🇬🇧 I speak **English** and 🇪🇸 **Spanish**. The default server language is **Spanish**.\n⚙️ **How to set it up** (an administrator, just once):\n1. `/idioma` to pick **Spanish** or **English**.\n2. `/configurar` and choose the announcement **channel**; there you also toggle **patches**, **shop** and **news**, plus an optional **role** to mention.\n3. Done: announcements arrive in that channel on their own.\n\n🇪🇸 **¡Hola! Soy Athena Bot.** Hablo **español** e **inglés**; el idioma predeterminado es **español**.\n⚙️ **Cómo configurarlo** (un administrador, una sola vez):\n1. `/idioma` para elegir **español** o **English**.\n2. `/configurar` y elige el **canal** de avisos; ahí mismo activas **parches**, **tienda** y **noticias**, y un **rol** a mencionar si quieres.\n3. Listo: los avisos llegan solos a ese canal.',
     langSet: (name) => `✅ Language changed to **${name}**.`,
     langNoGuild: 'This command only works inside a server.',
     langNoPerm: 'Only a server administrator can change the language.',
