@@ -35,6 +35,18 @@ const resultChoices = [
 ];
 const resultLabel = { win: 'ganada', loss: 'perdida', draw: 'empate' };
 
+// Lo delicado (enlaces privados) va por DM para que quede guardado en el
+// chat privado con Athena. Si la persona tiene los DMs cerrados, cae a la
+// respuesta efímera de siempre, que solo ve quien usó el comando.
+async function sendSensitive(interaction, content) {
+  try {
+    await interaction.user.send(content);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function resolveHero(input) {
   if (!input) return null;
   const heroes = await getHeroes('es');
@@ -106,12 +118,16 @@ module.exports = {
       if (sub === 'panel') {
         const base = (process.env.OVERLAY_PUBLIC_URL || '').replace(/\/$/, '');
         const token = createAdminSetupToken();
+        const content = [
+          `Panel privado: ${base}/admin`,
+          `Enlace de configuración de un solo uso (15 minutos): ${base}/admin/setup?token=${token}`,
+          'Úsalo solo si todavía falta guardar el Client Secret. No compartas ese enlace.',
+        ].join('\n');
+        const sent = await sendSensitive(interaction, content);
         await interaction.reply({
-          content: [
-            `Panel privado: ${base}/admin`,
-            `Enlace de configuración de un solo uso (15 minutos): ${base}/admin/setup?token=${token}`,
-            'Úsalo solo si todavía falta guardar el Client Secret. No compartas ese enlace.',
-          ].join('\n'),
+          content: sent
+            ? '📩 Te mandé el enlace del panel por mensaje privado.'
+            : `No pude mandarte un DM (¿los tienes cerrados?). Te lo dejo aquí, solo lo ves tú:\n${content}`,
           ephemeral: true,
         });
         return;
@@ -190,12 +206,16 @@ module.exports = {
           role: interaction.options.getString('rol') || 'support',
           snapshot,
         });
-        await interaction.editReply([
+        const dmContent = [
           `✅ Overlay activado para **${player.label}**.`,
           `Enlace privado para OBS: ${overlayUrl(created)}`,
-          'Pégalo como fuente de navegador. No lo compartas: quien tenga el enlace puede ver el widget.',
+          'Pégalo como fuente de navegador (472 × 112). No lo compartas: quien tenga el enlace puede ver el widget.',
           'La barra cuenta la temporada completa. Las últimas 10 parten vacías y se llenan a medida que Athena detecta partidas; también puedes registrarlas al instante con `/overlay registrar`.',
-        ].join('\n'));
+        ].join('\n');
+        const sent = await sendSensitive(interaction, dmContent);
+        await interaction.editReply(sent
+          ? `✅ Overlay activado para **${player.label}**. Te mandé tu enlace privado por mensaje privado.`
+          : `✅ Overlay activado para **${player.label}**. No pude mandarte un DM (¿los tienes cerrados?), así que te dejo el enlace aquí, solo lo ves tú:\n${dmContent}`);
       } catch (err) {
         const msg = playerErrorMessage(err, 'es');
         await interaction.editReply(msg || 'No pude leer tu perfil. Revisa que esté público e inténtalo de nuevo en unos minutos.');
@@ -209,8 +229,12 @@ module.exports = {
     }
 
     if (sub === 'enlace') {
+      const content = `Tu enlace privado para OBS: ${overlayUrl(record)}\nNo lo compartas. Si se filtra, usa \`/overlay revocar\` y vuelve a activarlo.`;
+      const sent = await sendSensitive(interaction, content);
       await interaction.reply({
-        content: `Tu enlace privado para OBS: ${overlayUrl(record)}\nNo lo compartas. Si se filtra, usa \`/overlay revocar\` y vuelve a activarlo.`,
+        content: sent
+          ? '📩 Te mandé tu enlace privado por mensaje privado.'
+          : `No pude mandarte un DM (¿los tienes cerrados?). Te lo dejo aquí, solo lo ves tú:\n${content}`,
         ephemeral: true,
       });
       return;
@@ -283,3 +307,5 @@ module.exports = {
     }
   },
 };
+
+module.exports.sendSensitive = sendSensitive;
