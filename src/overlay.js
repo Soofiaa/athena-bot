@@ -91,7 +91,11 @@ function grantAccess(userId, grantedBy, months = null, now = new Date()) {
   const entry = existing || { grantedAt: now.toISOString(), grantedBy: String(grantedBy) };
   entry.status = 'active';
   delete entry.expiredAt;
-  if (months != null) {
+  if (months === 'none' || months === 0 || months === '0') {
+    delete entry.months;
+    delete entry.expiresAt;
+    delete entry.expiryNoticeFor;
+  } else if (months != null) {
     entry.months = validMonths(months);
     entry.expiresAt = addMonths(now, months).toISOString();
     delete entry.expiryNoticeFor;
@@ -105,6 +109,18 @@ function renewAccess(userId, months, renewedBy, now = new Date()) {
   const store = loadStore();
   const id = String(userId);
   const entry = store.access[id] || { grantedAt: now.toISOString(), grantedBy: String(renewedBy) };
+  if (months === 'none' || months === 0 || months === '0') {
+    delete entry.months;
+    delete entry.expiresAt;
+    delete entry.expiryNoticeFor;
+    entry.status = 'active';
+    entry.renewedAt = now.toISOString();
+    entry.renewedBy = String(renewedBy);
+    delete entry.expiredAt;
+    store.access[id] = entry;
+    saveStore();
+    return entry;
+  }
   const current = entry.expiresAt ? new Date(entry.expiresAt) : null;
   const base = current && current.getTime() > now.getTime() ? current : now;
   entry.months = validMonths(months);

@@ -270,3 +270,16 @@ test('autorización antigua sin fecha queda sin vencimiento', async () => {
   assert.equal(hasAccess('antigua-1'), true);
   assert.equal(listAccess().find((a) => a.userId === 'antigua-1').expiresAt, undefined);
 });
+
+test('sin vencimiento explícito: ida y vuelta con fecha', async () => {
+  const { grantAccess, renewAccess, checkExpirations, hasAccess, listAccess } = require('../src/overlay');
+  grantAccess('amigo-libre', 'owner-1', 'none', new Date('2026-12-19T12:00:00Z'));
+  assert.equal(listAccess().find((a) => a.userId === 'amigo-libre').expiresAt, undefined);
+  renewAccess('amigo-libre', 1, 'owner-1', new Date('2026-12-19T12:00:00Z'));
+  assert.equal(listAccess().find((a) => a.userId === 'amigo-libre').expiresAt, '2027-01-19T12:00:00.000Z');
+  renewAccess('amigo-libre', 'none', 'owner-1', new Date('2026-12-20T12:00:00Z'));
+  assert.equal(listAccess().find((a) => a.userId === 'amigo-libre').expiresAt, undefined);
+  const r = await checkExpirations({ now: new Date('2030-01-01T00:00:00Z') });
+  assert.ok(!r.expired.includes('amigo-libre'));
+  assert.equal(hasAccess('amigo-libre'), true);
+});

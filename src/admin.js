@@ -132,7 +132,7 @@ async function discordUser(userId) {
 }
 
 function monthsSelect(name = 'months') {
-  return `<label class="muted">Meses <select name="${name}">${[1, 2, 3, 6, 12].map((m) => `<option value="${m}">${m} ${m === 1 ? 'mes' : 'meses'}</option>`).join('')}</select></label>`;
+  return `<label class="muted">Meses <select name="${name}">${[1, 2, 3, 6, 12].map((m) => `<option value="${m}">${m} ${m === 1 ? 'mes' : 'meses'}</option>`).join('')}<option value="none">Sin vencimiento</option></select></label>`;
 }
 
 function createAdminHandler({ listAccess, grantAccess, renewAccess, revokeAccess, getOverlay, adminSetupTokenValid, consumeAdminSetupToken, listRequests, resolveRequest }) {
@@ -271,13 +271,15 @@ function createAdminHandler({ listAccess, grantAccess, renewAccess, revokeAccess
           else if (user.bot) message = 'Esa cuenta es un bot; el acceso es para personas.';
           else {
             temporary = grantAccess(userId, session.userId, form.get('months'));
-            message = `Acceso autorizado para ${user.global_name || user.username} por ${form.get('months') || 1} mes(es).`;
+            message = form.get('months') === 'none'
+              ? `Acceso autorizado para ${user.global_name || user.username}, sin vencimiento.`
+              : `Acceso autorizado para ${user.global_name || user.username} por ${form.get('months') || 1} mes(es).`;
           }
         }
       } else if (action === 'renew') {
         const entry = renewAccess ? renewAccess(userId, form.get('months'), session.userId) : null;
         message = entry
-          ? `Renovado: acceso hasta el ${new Date(entry.expiresAt).toLocaleDateString('es-CL')}.`
+          ? (entry.expiresAt ? `Renovado: acceso hasta el ${new Date(entry.expiresAt).toLocaleDateString('es-CL')}.` : 'Acceso sin vencimiento.')
           : 'No se pudo renovar.';
       } else if (action === 'revoke') {
         if (userId === c.ownerId) message = 'No puedes quitarte el acceso a ti misma.';
