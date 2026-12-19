@@ -80,5 +80,5 @@ footer .wrap{padding-top:28px;padding-bottom:40px;display:flex;flex-wrap:wrap;al
 .support-tag{font:600 11px/1 'Inter',system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#B2ABC4;margin:0 0 6px}
 .support-card h3{margin:0 0 8px;font:600 26px/1.2 Georgia,'Times New Roman',serif;color:#ECE8F2;text-transform:none;letter-spacing:0}
 .support-card p{color:#B2ABC4;line-height:1.55;margin:0 0 16px}
-.support-card .btn{display:inline-flex;align-items:center;min-height:48px;padding:0 28px;text-decoration:none;font:700 16px/1 'Inter',system-ui,sans-serif;letter-spacing:.02em;text-transform:none;border:2px solid #3F3A55;border-radius:2px;color:#ECE8F2;background:transparent;clip-path:none}
-.support-card .btn:hover{border-color:#B2ABC4;color:#ECE8F2}
+.support-card .btn{display:inline-flex;align-items:center;min-height:48px;padding:0 28px;text-decoration:none;font:700 16px/1 'Inter',system-ui,sans-serif;letter-spacing:.02em;text-transform:none;border:2px solid #E8B04B;border-radius:2px;color:#14121C;background:#E8B04B;clip-path:none}
+.support-card .btn:hover{border-color:#F2C46D;color:#14121C;background:#F2C46D}
