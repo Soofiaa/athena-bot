@@ -139,8 +139,9 @@ async function discordUser(userId) {
   return res.json();
 }
 
-function monthsSelect(name = 'months') {
-  return `<select name="${name}" aria-label="Meses">${[1, 2, 3, 6, 12].map((m) => `<option value="${m}">${m} ${m === 1 ? 'mes' : 'meses'}</option>`).join('')}<option value="none">Sin vencimiento</option></select>`;
+function monthsSelect(name = 'months', selected = '1') {
+  const sel = (v) => (String(selected) === String(v) ? ' selected' : '');
+  return `<select name="${name}" aria-label="Meses">${[1, 2, 3, 6, 12].map((m) => `<option value="${m}"${sel(m)}>${m} ${m === 1 ? 'mes' : 'meses'}</option>`).join('')}<option value="none"${sel('none')}>Sin vencimiento</option></select>`;
 }
 
 
@@ -429,7 +430,7 @@ function createAdminHandler({ listAccess, grantAccess, renewAccess, revokeAccess
             <input type="hidden" name="action" value="renew">
             <input type="hidden" name="user_id" value="${entry.userId}">
             ${monthsSelect()}
-            <button type="submit">${expired ? 'Reactivar' : 'Renovar'}</button>
+            <button type="submit">${expired ? 'Reactivar' : entry.expiresAt ? 'Renovar' : 'Poner vencimiento'}</button>
           </form>
           <form class="inline" method="post" action="/admin/access">
             <input type="hidden" name="csrf" value="${csrf}">
