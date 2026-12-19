@@ -124,12 +124,16 @@ button.secondary{background:#213a5c}button.danger{background:#8f2d2d}.row{displa
 form.inline{display:inline}.btns{display:flex;gap:10px;flex-wrap:wrap}.cols{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}@media(max-width:820px){.cols{grid-template-columns:1fr}}h2{margin-top:0}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
 .summary-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:24px}.summary-card{background:#0d1c31;border:1px solid #213a5c;border-radius:16px;padding:18px 20px}.summary-card span{display:block;color:#93a7c2;font-size:14px}.summary-card strong{display:block;color:#f47b20;font-size:30px;line-height:1.15;margin-top:4px}
 .tabs{display:flex;gap:10px;margin-top:24px;flex-wrap:wrap}.tabs button{background:#213a5c;color:#eef4ff}.tabs button.active{background:#f47b20;color:#fff}.badge{display:inline-block;background:#fff;color:#b3540a;border-radius:999px;padding:1px 9px;margin-left:8px;font-size:13px}.tabpane{display:none}.tabpane.on{display:block}
-.searchbox{margin:0 0 8px}.searchbox label{font-size:14px}.no-results{display:none;color:#93a7c2;padding:16px 0 4px}.result-count{color:#93a7c2;font-size:14px;margin-top:10px}.warn{color:#ffc46b;font-weight:700}.expired{color:#ff8f8f;font-weight:700}select{padding:11px;border-radius:10px;border:1px solid #335176;background:#07111f;color:#fff;font-size:15px}.months{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.months select{width:auto}
+.searchbox{margin:0 0 8px}.searchbox label{font-size:14px}.no-results{display:none;color:#93a7c2;padding:16px 0 4px}.result-count{color:#93a7c2;font-size:14px;margin-top:10px}.warn{color:#ffc46b;font-weight:700}.expired{color:#ff8f8f;font-weight:700}select{padding:11px;border-radius:10px;border:1px solid #335176;background:#07111f;color:#fff;font-size:15px}.months{display:flex;gap:8px;align-items:center;flex-wrap:nowrap}.months select{width:118px;flex:0 1 118px;min-width:88px;padding:10px 8px}
 .pill{display:inline-block;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:700;background:#213a5c;color:#cfe0f5;white-space:nowrap}.pill.expired{background:#8f2d2d;color:#ffd7d7}.pill.soon{background:#8a5a12;color:#ffe2ad}.pill.none{background:#1d4d33;color:#b9f0cd}
 .crow{border-top:1px solid #213a5c;padding:10px 0}.crow:first-child{border-top:0}
 .crow-head{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;width:100%}
-.crow .acts{display:none;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px;background:#0a1830;border:1px solid #213a5c;border-radius:12px;padding:12px}
+.crow .acts{display:none;gap:8px;flex-wrap:nowrap;align-items:center;margin-top:10px;background:#0a1830;border:1px solid #213a5c;border-radius:12px;padding:10px}
 .crow.open .acts{display:flex}
+.crow .acts form{display:flex;gap:8px;align-items:center;min-width:0}
+.crow .acts button{padding:10px 12px;font-size:14px;white-space:nowrap}
+.crow .acts .btns{flex-wrap:nowrap;gap:8px}
+@media(max-width:400px){.crow .acts,.crow .acts form{flex-wrap:wrap}}
 button.expandable{width:100%;text-align:left;background:none;color:#eef4ff;padding:2px 0;font-weight:400;border-radius:8px}
 button.expandable .chev{color:#f47b20;font-weight:800;font-size:20px;line-height:1}
 .crow.open button.expandable .chev{transform:rotate(90deg);display:inline-block}

@@ -311,6 +311,11 @@ test('panel sin recarga: acciones responden JSON y vista parcial', async () => {
   }
   const full = await call('GET', '/admin');
   assert.match(full.out, /id="admin-app"/);
+  // Acciones de la fila expandida en una sola línea: selector angosto,
+  // botones compactos y sin salto (solo apila en pantallas muy angostas).
+  assert.match(full.out, /\.crow \.acts\{display:none;gap:8px;flex-wrap:nowrap/);
+  assert.match(full.out, /\.months select\{width:118px/);
+  assert.match(full.out, /\.crow \.acts button\{padding:10px 12px;font-size:14px;white-space:nowrap\}/);
   assert.match(full.out, /X-Admin-Fetch/);
   const csrf = full.out.match(/name="csrf" value="([^"]+)"/)[1];
   const partial = await call('GET', '/admin?partial=1');
