@@ -288,7 +288,7 @@ const TEXT = {
       '• `/tienda` — lo que hay hoy\n' +
       '• `/heroe` — datos de un héroe\n' +
       '• `/meta` — héroes más jugados\n' +
-      '• `/ayuda` — cómo usarme\n\n' +
+      '• `/ayuda` — cómo usar el bot\n\n' +
       'Si administras el servidor, toca **Configurar / Set up** y elige idioma y canal: llegan todos los avisos, sin elegir nada más.\n' +
       '¿Haces stream? Toca **Overlay para OBS / OBS Overlay** y te muestro cómo se ve.\n' +
       'Mi página: https://soofiaa.github.io/athena-bot/\n\n' +
@@ -299,7 +299,7 @@ const TEXT = {
       '• `/shop` — today in the shop\n' +
       '• `/hero` — hero details\n' +
       '• `/meta` — most played heroes\n' +
-      '• `/help` — how to use me\n\n' +
+      '• `/help` — how to use the bot\n\n' +
       'If you run this server, tap **Configurar / Set up** and pick a language and channel: all announcements arrive there.\n' +
       'Streaming? Tap **Overlay para OBS / OBS Overlay** to see how it looks.\n' +
       'My page: https://soofiaa.github.io/athena-bot/',
@@ -434,7 +434,7 @@ const TEXT = {
       '• `/tienda` — lo que hay hoy\n' +
       '• `/heroe` — datos de un héroe\n' +
       '• `/meta` — héroes más jugados\n' +
-      '• `/ayuda` — cómo usarme\n\n' +
+      '• `/ayuda` — cómo usar el bot\n\n' +
       'Si administras el servidor, toca **Configurar / Set up** y elige idioma y canal: llegan todos los avisos, sin elegir nada más.\n' +
       '¿Haces stream? Toca **Overlay para OBS / OBS Overlay** y te muestro cómo se ve.\n' +
       'Mi página: https://soofiaa.github.io/athena-bot/\n\n' +
@@ -445,7 +445,7 @@ const TEXT = {
       '• `/shop` — today in the shop\n' +
       '• `/hero` — hero details\n' +
       '• `/meta` — most played heroes\n' +
-      '• `/help` — how to use me\n\n' +
+      '• `/help` — how to use the bot\n\n' +
       'If you run this server, tap **Configurar / Set up** and pick a language and channel: all announcements arrive there.\n' +
       'Streaming? Tap **Overlay para OBS / OBS Overlay** to see how it looks.\n' +
       'My page: https://soofiaa.github.io/athena-bot/',
