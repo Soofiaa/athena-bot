@@ -101,6 +101,14 @@ function send(res, status, body, type = 'text/html; charset=utf-8', headers = {}
   res.end(body);
 }
 
+function wantsJson(req) {
+  return req.headers['x-admin-fetch'] === '1';
+}
+
+function sendJson(res, status, data) {
+  send(res, status, JSON.stringify(data), 'application/json; charset=utf-8');
+}
+
 function page(title, body, wide = false) {
   return `<!doctype html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -133,6 +141,80 @@ async function discordUser(userId) {
 
 function monthsSelect(name = 'months') {
   return `<label class="muted">Meses <select name="${name}">${[1, 2, 3, 6, 12].map((m) => `<option value="${m}">${m} ${m === 1 ? 'mes' : 'meses'}</option>`).join('')}<option value="none">Sin vencimiento</option></select></label>`;
+}
+
+
+function adminScript(clearTemporaryMsg) {
+  return `<script>
+  function showTab(name, btn) {
+    document.querySelectorAll('.tabpane').forEach((el) => el.classList.toggle('on', el.id === 'tab-' + name));
+    document.querySelectorAll('.tabs button').forEach((el) => el.classList.toggle('active', el === btn || el.dataset.tab === name));
+  }
+  function filterList(prefix, value) {
+    const q = String(value || '').trim().toLowerCase();
+    let shown = 0;
+    document.querySelectorAll('#' + prefix + '-list .searchable').forEach((el) => {
+      const match = !q || (el.dataset.search || '').includes(q);
+      el.style.display = match ? '' : 'none';
+      if (match) shown += 1;
+    });
+    const empty = document.getElementById(prefix + '-empty');
+    if (empty) empty.style.display = q && shown === 0 ? 'block' : 'none';
+    const count = document.getElementById(prefix + '-count');
+    if (count) count.textContent = q ? shown + (shown === 1 ? ' resultado' : ' resultados') : '';
+  }
+  function showNotice(text, ok) {
+    const el = document.getElementById('admin-msg');
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = ok ? 'ok' : 'err';
+    el.hidden = !text;
+  }
+  async function refreshPanel(notice, ok) {
+    const activeTab = document.querySelector('.tabs button.active')?.dataset.tab || 'pedidos';
+    const searches = {
+      'req-search': document.getElementById('req-search')?.value || '',
+      'auth-search': document.getElementById('auth-search')?.value || '',
+    };
+    const res = await fetch('/admin?partial=1', { headers: { 'X-Admin-Fetch': '1' } });
+    if (!res.ok) throw new Error('refresh');
+    document.getElementById('admin-app').innerHTML = await res.text();
+    showTab(activeTab);
+    for (const [id, value] of Object.entries(searches)) {
+      const input = document.getElementById(id);
+      if (input && value) {
+        input.value = value;
+        filterList(id === 'req-search' ? 'req' : 'auth', value);
+      }
+    }
+    showNotice(notice, ok);
+  }
+  document.addEventListener('submit', async (event) => {
+    const form = event.target;
+    const action = form.getAttribute('action') || '';
+    if (action !== '/admin/access' && action !== '/admin/requests') return;
+    event.preventDefault();
+    const buttons = form.querySelectorAll('button');
+    buttons.forEach((b) => { b.disabled = true; });
+    try {
+      const body = new URLSearchParams(new FormData(form));
+      const submitter = event.submitter;
+      if (submitter && submitter.name) body.set(submitter.name, submitter.value);
+      const res = await fetch(action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Admin-Fetch': '1' },
+        body,
+      });
+      const data = await res.json().catch(() => null);
+      if (!data) throw new Error('respuesta');
+      await refreshPanel(data.message, data.ok);
+    } catch {
+      buttons.forEach((b) => { b.disabled = false; });
+      showNotice('No se pudo completar la acción. Revisa tu conexión e inténtalo de nuevo.', false);
+    }
+  });
+  ${clearTemporaryMsg ? "setTimeout(() => { showNotice('', true); const u = new URL(location.href); u.searchParams.delete('msg'); u.searchParams.delete('tmp'); history.replaceState(null, '', u); }, 5000);" : ''}
+  </script>`;
 }
 
 function createAdminHandler({ listAccess, grantAccess, renewAccess, revokeAccess, getOverlay, adminSetupTokenValid, consumeAdminSetupToken, listRequests, resolveRequest }) {
@@ -254,21 +336,23 @@ function createAdminHandler({ listAccess, grantAccess, renewAccess, revokeAccess
       for await (const chunk of req) chunks.push(chunk);
       const form = new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
       if (!safeEqual(form.get('csrf'), csrf)) {
-        send(res, 403, page('Acceso denegado', '<h1>Acceso denegado</h1>'));
+        if (wantsJson(req)) sendJson(res, 403, { ok: false, message: 'Acceso denegado. Recarga la página e inténtalo de nuevo.' });
+        else send(res, 403, page('Acceso denegado', '<h1>Acceso denegado</h1>'));
         return true;
       }
       const action = form.get('action');
       const userId = String(form.get('user_id') || '').trim();
       let message = '';
       let temporary = false;
+      let ok = true;
       if (!isSnowflake(userId)) {
-        message = 'Ese ID de Discord no se ve válido.';
+        ok = false; message = 'Ese ID de Discord no se ve válido.';
       } else if (action === 'grant') {
-        if (userId === c.ownerId) message = 'Tú ya tienes acceso siempre.';
+        if (userId === c.ownerId) { ok = false; message = 'Tú ya tienes acceso siempre.'; }
         else {
           const user = await discordUser(userId);
-          if (!user) message = 'No encontré esa cuenta de Discord.';
-          else if (user.bot) message = 'Esa cuenta es un bot; el acceso es para personas.';
+          if (!user) { ok = false; message = 'No encontré esa cuenta de Discord.'; }
+          else if (user.bot) { ok = false; message = 'Esa cuenta es un bot; el acceso es para personas.'; }
           else {
             temporary = grantAccess(userId, session.userId, form.get('months'));
             message = form.get('months') === 'none'
@@ -278,19 +362,22 @@ function createAdminHandler({ listAccess, grantAccess, renewAccess, revokeAccess
         }
       } else if (action === 'renew') {
         const entry = renewAccess ? renewAccess(userId, form.get('months'), session.userId) : null;
+        ok = Boolean(entry);
         message = entry
           ? (entry.expiresAt ? `Renovado: acceso hasta el ${new Date(entry.expiresAt).toLocaleDateString('es-CL')}.` : 'Acceso sin vencimiento.')
           : 'No se pudo renovar.';
       } else if (action === 'revoke') {
-        if (userId === c.ownerId) message = 'No puedes quitarte el acceso a ti misma.';
+        if (userId === c.ownerId) { ok = false; message = 'No puedes quitarte el acceso a ti misma.'; }
         else {
           const result = revokeAccess(userId);
+          ok = Boolean(result.hadAccess || result.hadOverlay);
           message = result.hadAccess || result.hadOverlay
             ? 'Acceso quitado. Su enlace de overlay ya no funciona.'
             : 'Esa persona no tenía acceso.';
         }
       }
-      send(res, 302, '', 'text/plain', { Location: `/admin?msg=${encodeURIComponent(message)}${temporary ? '&tmp=1' : ''}` });
+      if (wantsJson(req)) sendJson(res, ok ? 200 : 400, { ok, message });
+      else send(res, 302, '', 'text/plain', { Location: `/admin?msg=${encodeURIComponent(message)}${temporary ? '&tmp=1' : ''}` });
       return true;
     }
 
@@ -299,7 +386,8 @@ function createAdminHandler({ listAccess, grantAccess, renewAccess, revokeAccess
       for await (const chunk of req) chunks.push(chunk);
       const form = new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
       if (!safeEqual(form.get('csrf'), csrf)) {
-        send(res, 403, page('Acceso denegado', '<h1>Acceso denegado</h1>'));
+        if (wantsJson(req)) sendJson(res, 403, { ok: false, message: 'Acceso denegado. Recarga la página e inténtalo de nuevo.' });
+        else send(res, 403, page('Acceso denegado', '<h1>Acceso denegado</h1>'));
         return true;
       }
       const action = form.get('action');
@@ -307,7 +395,8 @@ function createAdminHandler({ listAccess, grantAccess, renewAccess, revokeAccess
       const message = resolved
         ? (action === 'approve' ? `Pedido aprobado: ${resolved.tag} ya puede activar su overlay.` : `Pedido rechazado: ${resolved.tag}.`)
         : 'Ese pedido ya no está pendiente.';
-      send(res, 302, '', 'text/plain', { Location: `/admin?msg=${encodeURIComponent(message)}` });
+      if (wantsJson(req)) sendJson(res, resolved ? 200 : 400, { ok: Boolean(resolved), message });
+      else send(res, 302, '', 'text/plain', { Location: `/admin?msg=${encodeURIComponent(message)}` });
       return true;
     }
 
@@ -357,10 +446,10 @@ function createAdminHandler({ listAccess, grantAccess, renewAccess, revokeAccess
           </form></div>`);
       const msg = url.searchParams.get('msg');
       const temporary = url.searchParams.get('tmp') === '1';
-      send(res, 200, page('Acceso al overlay', `
+      const panel = `
         <h1>Acceso al overlay</h1>
         <p class="sub">Solo las personas autorizadas aquí pueden activar su overlay. Quitar el acceso también borra su overlay y revoca su enlace.</p>
-        ${msg ? `<p class="ok" id="admin-msg" role="status">${msg.replace(/[<>&"]/g, '')}</p>` : ''}
+        <p class="ok" id="admin-msg" role="status" aria-live="polite"${msg ? '' : ' hidden'}>${msg ? msg.replace(/[<>&"]/g, '') : ''}</p>
         <div class="summary-strip" aria-label="Resumen">
           <div class="summary-card"><span>Pedidos pendientes</span><strong>${pending.length}</strong></div>
           <div class="summary-card"><span>Personas autorizadas</span><strong>${activeCount}</strong></div>
@@ -400,25 +489,12 @@ function createAdminHandler({ listAccess, grantAccess, renewAccess, revokeAccess
           <div class="no-results" id="auth-empty">No hay resultados para esa búsqueda.</div></div>
         </section></div>
         </div></div>
-        <script>
-        function showTab(name, btn) {
-          document.querySelectorAll('.tabpane').forEach((el) => el.classList.toggle('on', el.id === 'tab-' + name));
-          document.querySelectorAll('.tabs button').forEach((el) => el.classList.toggle('active', el === btn));
-        }
-        function filterList(prefix, value) {
-          const q = String(value || '').trim().toLowerCase();
-          let shown = 0;
-          document.querySelectorAll('#' + prefix + '-list .searchable').forEach((el) => {
-            const match = !q || (el.dataset.search || '').includes(q);
-            el.style.display = match ? '' : 'none';
-            if (match) shown += 1;
-          });
-          document.getElementById(prefix + '-empty').style.display = q && shown === 0 ? 'block' : 'none';
-          document.getElementById(prefix + '-count').textContent = q ? shown + (shown === 1 ? ' resultado' : ' resultados') : '';
-        }
-        </script>
-        <form method="post" action="/admin/logout" class="actions"><button class="secondary" type="submit">Cerrar sesión</button></form>
-        ${msg && temporary ? `<script>setTimeout(() => { document.getElementById('admin-msg')?.remove(); const u = new URL(location.href); u.searchParams.delete('msg'); u.searchParams.delete('tmp'); history.replaceState(null, '', u); }, 5000);</script>` : ''}`, true));
+        <form method="post" action="/admin/logout" class="actions"><button class="secondary" type="submit">Cerrar sesión</button></form>`;
+      if (url.searchParams.get('partial') === '1') {
+        send(res, 200, panel);
+        return true;
+      }
+      send(res, 200, page('Acceso al overlay', `<div id="admin-app">${panel}</div>${adminScript(msg && temporary)}`, true));
       return true;
     }
 

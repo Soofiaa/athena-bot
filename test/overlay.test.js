@@ -283,3 +283,42 @@ test('sin vencimiento explícito: ida y vuelta con fecha', async () => {
   assert.ok(!r.expired.includes('amigo-libre'));
   assert.equal(hasAccess('amigo-libre'), true);
 });
+
+test('panel sin recarga: acciones responden JSON y vista parcial', async () => {
+  process.env.CLIENT_ID = '123456789012345678';
+  process.env.DISCORD_CLIENT_SECRET = 'secreto-de-prueba';
+  process.env.ADMIN_SESSION_SECRET = 'secreto-de-prueba';
+  process.env.ADMIN_REDIRECT_URI = 'https://example.test/admin/callback';
+  delete require.cache[require.resolve('../src/admin')];
+  const { createAdminHandler, makeSession } = require('../src/admin');
+  const handler = createAdminHandler({
+    listAccess: () => [],
+    grantAccess: () => true,
+    renewAccess: () => ({ expiresAt: null }),
+    revokeAccess: () => ({ hadAccess: true, hadOverlay: false }),
+    getOverlay: () => null,
+    listRequests: () => [],
+    resolveRequest: () => null,
+  });
+  const cookie = `athena_admin=${encodeURIComponent(makeSession(process.env.OVERLAY_OWNER_ID))}`;
+  async function call(method, path, body, headers = {}) {
+    let out = '';
+    let status = 0;
+    const req = { method, headers: { cookie, ...headers }, async *[Symbol.asyncIterator]() { if (body) yield Buffer.from(body); } };
+    const res = { writeHead(code) { status = code; }, end(chunk) { out = chunk || ''; } };
+    await handler(req, res, new URL(`https://example.test${path}`));
+    return { status, out };
+  }
+  const full = await call('GET', '/admin');
+  assert.match(full.out, /id="admin-app"/);
+  assert.match(full.out, /X-Admin-Fetch/);
+  const csrf = full.out.match(/name="csrf" value="([^"]+)"/)[1];
+  const partial = await call('GET', '/admin?partial=1');
+  assert.doesNotMatch(partial.out, /<!doctype html>/);
+  assert.match(partial.out, /Pedidos pendientes/);
+  const post = await call('POST', '/admin/access',
+    new URLSearchParams({ csrf, action: 'revoke', user_id: '123456789012345678' }).toString(),
+    { 'x-admin-fetch': '1' });
+  assert.equal(post.status, 200);
+  assert.equal(JSON.parse(post.out).ok, true);
+});
