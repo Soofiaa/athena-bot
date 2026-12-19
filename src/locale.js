@@ -289,8 +289,8 @@ const TEXT = {
       '• `/heroe` — datos de un héroe\n' +
       '• `/meta` — héroes más jugados\n' +
       '• `/ayuda` — cómo usarme\n\n' +
-      'Si administras el servidor, toca **Configurar** y elige idioma y canal: llegan todos los avisos, sin elegir nada más.\n' +
-      '¿Haces stream? Toca **Overlay para OBS** y te muestro cómo se ve.\n' +
+      'Si administras el servidor, toca **Configurar / Set up** y elige idioma y canal: llegan todos los avisos, sin elegir nada más.\n' +
+      '¿Haces stream? Toca **Overlay para OBS / OBS Overlay** y te muestro cómo se ve.\n' +
       'Mi página: https://soofiaa.github.io/athena-bot/\n\n' +
       '**Hi! I am Athena**\n' +
       'I post **Overwatch** news: game changes, shop and season news.\n\n' +
@@ -300,8 +300,8 @@ const TEXT = {
       '• `/heroe` — hero details\n' +
       '• `/meta` — most played heroes\n' +
       '• `/ayuda` — how to use me\n\n' +
-      'If you run this server, tap **Configurar** and pick a language and channel: all announcements arrive there.\n' +
-      'Streaming? Tap **Overlay para OBS** to see how it looks.\n' +
+      'If you run this server, tap **Configurar / Set up** and pick a language and channel: all announcements arrive there.\n' +
+      'Streaming? Tap **Overlay para OBS / OBS Overlay** to see how it looks.\n' +
       'My page: https://soofiaa.github.io/athena-bot/',
     langSet: (name) => `✅ Idioma cambiado a **${name}**.`,
     langNoGuild: 'Este comando solo funciona dentro de un servidor.',
@@ -325,8 +325,8 @@ const TEXT = {
     catShop: 'tienda',
     catNews: 'noticias',
     cooldown: (sec) => `⏳ Espera ${sec} segundo${sec === 1 ? '' : 's'} antes de usar ese comando de nuevo.`,
-    btnConfig: 'Configurar',
-    btnOverlay: 'Overlay para OBS',
+    btnConfig: 'Configurar / Set up',
+    btnOverlay: 'Overlay para OBS / OBS Overlay',
     panelNoAdmin: 'Esto lo puede hacer un administrador del servidor. 🙂',
     panelTitle: '**Configura Athena** (una sola vez)\n1. Elige el idioma.\n2. Elige el canal donde quieres los avisos.\nY listo: llegan todos los avisos a ese canal, sin elegir nada más.',
     panelLangPlaceholder: 'Idioma / Language',
@@ -435,8 +435,8 @@ const TEXT = {
       '• `/heroe` — datos de un héroe\n' +
       '• `/meta` — héroes más jugados\n' +
       '• `/ayuda` — cómo usarme\n\n' +
-      'Si administras el servidor, toca **Configurar** y elige idioma y canal: llegan todos los avisos, sin elegir nada más.\n' +
-      '¿Haces stream? Toca **Overlay para OBS** y te muestro cómo se ve.\n' +
+      'Si administras el servidor, toca **Configurar / Set up** y elige idioma y canal: llegan todos los avisos, sin elegir nada más.\n' +
+      '¿Haces stream? Toca **Overlay para OBS / OBS Overlay** y te muestro cómo se ve.\n' +
       'Mi página: https://soofiaa.github.io/athena-bot/\n\n' +
       '**Hi! I am Athena**\n' +
       'I post **Overwatch** news: game changes, shop and season news.\n\n' +
@@ -446,8 +446,8 @@ const TEXT = {
       '• `/heroe` — hero details\n' +
       '• `/meta` — most played heroes\n' +
       '• `/ayuda` — how to use me\n\n' +
-      'If you run this server, tap **Configurar** and pick a language and channel: all announcements arrive there.\n' +
-      'Streaming? Tap **Overlay para OBS** to see how it looks.\n' +
+      'If you run this server, tap **Configurar / Set up** and pick a language and channel: all announcements arrive there.\n' +
+      'Streaming? Tap **Overlay para OBS / OBS Overlay** to see how it looks.\n' +
       'My page: https://soofiaa.github.io/athena-bot/',
     langSet: (name) => `✅ Language changed to **${name}**.`,
     langNoGuild: 'This command only works inside a server.',
@@ -471,8 +471,8 @@ const TEXT = {
     catShop: 'shop',
     catNews: 'news',
     cooldown: (sec) => `⏳ Wait ${sec} second${sec === 1 ? '' : 's'} before using that command again.`,
-    btnConfig: 'Configurar',
-    btnOverlay: 'Overlay para OBS',
+    btnConfig: 'Configurar / Set up',
+    btnOverlay: 'Overlay para OBS / OBS Overlay',
     panelNoAdmin: 'Only a server administrator can do this. 🙂',
     panelTitle: '**Set up Athena** (just once)\n1. Pick the language.\n2. Pick the channel for announcements.\nDone: all announcements arrive there, nothing else to pick.',
     panelLangPlaceholder: 'Idioma / Language',
