@@ -467,7 +467,7 @@ async function manejarBotones(interaction) {
           `🎥 Pedido de overlay\n` +
           `Persona: ${interaction.user.tag} (${interaction.user.id})\n` +
           `Servidor: ${interaction.guild?.name || 'sin servidor'} (${interaction.guildId || '-'})\n` +
-          `Precio acordado: $2.990 al mes por PayPal. Aprueba o rechaza desde tu panel.`
+          `Precio acordado: $2.990 pesos chilenos (CLP) al mes por PayPal. Aprueba o rechaza desde tu panel.`
         );
         enviado = true;
       } catch (err) {
