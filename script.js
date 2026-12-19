@@ -44,9 +44,9 @@
       },
       cats: { srv: 'Alerts and server', ply: 'Player', gam: 'Game' },
       cmds: {
-        srv: [['/parche', 'Latest patch notes, in your language.'], ['/cambios', "A hero's changes in the most recent patch that mentions them."], ['/tienda', 'The current Overwatch shop.'], ['/noticias', 'Season and mid-season news.'], ['/configurar', 'Alerts channel, language and categories for the server.'], ['/idioma', 'Bot language for the server.']],
-        ply: [['/vincular', 'Link your BattleTag.'], ['/perfil', 'Your Overwatch profile.'], ['/rangos', 'Your ranks by role.'], ['/comparar', 'Compare your profile with another player.']],
-        gam: [['/heroe', 'Full hero card.'], ['/mapa', 'Info on a map.'], ['/modo', 'Game modes.'], ['/comp', 'Suggested team composition.'], ['/lore', "A hero's backstory."], ['/random', 'A random hero.'], ['/trivia', 'Overwatch trivia.'], ['/meta', 'The current meta.']]
+        srv: [['/patch', 'Latest patch notes, in your language.'], ['/changes', "A hero's changes in the most recent patch that mentions them."], ['/shop', 'The current Overwatch shop.'], ['/news', 'Season and mid-season news.'], ['/settings', 'Alerts channel, language and categories for the server.'], ['/language', 'Bot language for the server.']],
+        ply: [['/link', 'Link your BattleTag.'], ['/profile', 'Your Overwatch profile.'], ['/ranks', 'Your ranks by role.'], ['/compare', 'Compare your profile with another player.']],
+        gam: [['/hero', 'Full hero card.'], ['/map', 'Info on a map.'], ['/mode', 'Game modes.'], ['/comp', 'Suggested team composition.'], ['/lore', "A hero's backstory."], ['/random', 'A random hero.'], ['/trivia', 'Overwatch trivia.'], ['/meta', 'The current meta.']]
       }
     }
   };

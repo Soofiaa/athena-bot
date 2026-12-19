@@ -295,11 +295,11 @@ const TEXT = {
       '**Hi! I am Athena**\n' +
       'I post **Overwatch** news: game changes, shop and season news.\n\n' +
       '**Commands for everyone:**\n' +
-      '• `/parche` — latest game changes\n' +
-      '• `/tienda` — today in the shop\n' +
-      '• `/heroe` — hero details\n' +
+      '• `/patch` — latest game changes\n' +
+      '• `/shop` — today in the shop\n' +
+      '• `/hero` — hero details\n' +
       '• `/meta` — most played heroes\n' +
-      '• `/ayuda` — how to use me\n\n' +
+      '• `/help` — how to use me\n\n' +
       'If you run this server, tap **Configurar / Set up** and pick a language and channel: all announcements arrive there.\n' +
       'Streaming? Tap **Overlay para OBS / OBS Overlay** to see how it looks.\n' +
       'My page: https://soofiaa.github.io/athena-bot/',
@@ -441,11 +441,11 @@ const TEXT = {
       '**Hi! I am Athena**\n' +
       'I post **Overwatch** news: game changes, shop and season news.\n\n' +
       '**Commands for everyone:**\n' +
-      '• `/parche` — latest game changes\n' +
-      '• `/tienda` — today in the shop\n' +
-      '• `/heroe` — hero details\n' +
+      '• `/patch` — latest game changes\n' +
+      '• `/shop` — today in the shop\n' +
+      '• `/hero` — hero details\n' +
       '• `/meta` — most played heroes\n' +
-      '• `/ayuda` — how to use me\n\n' +
+      '• `/help` — how to use me\n\n' +
       'If you run this server, tap **Configurar / Set up** and pick a language and channel: all announcements arrive there.\n' +
       'Streaming? Tap **Overlay para OBS / OBS Overlay** to see how it looks.\n' +
       'My page: https://soofiaa.github.io/athena-bot/',
