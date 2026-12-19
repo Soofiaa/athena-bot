@@ -281,7 +281,28 @@ const TEXT = {
       '**Comandos que más se usan:** `/parche` lo último que cambió, `/tienda` lo que hay hoy en la tienda, `/perfil` tus números (primero conecta tu cuenta con `/vincular`).\n' +
       'Manual completo: https://soofiaa.github.io/athena-bot/manual.html',
     welcome:
-      '👋 **¡Hola! Soy Athena Bot.**\n\nBot en **español** e **inglés**. El idioma predeterminado del servidor es **español**.\n⚙️ **Cómo configurarlo** (un administrador, una sola vez):\n1. `/idioma` para elegir **español** o **English**.\n2. `/configurar` y elige el **canal** de avisos; ahí mismo activas **parches**, **tienda** y **noticias**, y un **rol** a mencionar si quieres.\n3. Listo: los avisos llegan solos a ese canal.\n🌐 Sitio y manual: https://soofiaa.github.io/athena-bot/\n\n**Hi! I am Athena Bot.** I speak **English** and **Spanish**. The default server language is **Spanish**.\n⚙️ **How to set it up** (an administrator, just once):\n1. `/idioma` to pick **Spanish** or **English**.\n2. `/configurar` and choose the announcement **channel**; there you also toggle **patches**, **shop** and **news**, plus an optional **role** to mention.\n3. Done: announcements arrive in that channel on their own.\n🌐 Website and manual: https://soofiaa.github.io/athena-bot/',
+      '👋 **¡Hola! Soy Athena**\n' +
+      'Aviso las novedades de **Overwatch**: cambios del juego, tienda y noticias de temporada.\n\n' +
+      '**Comandos para cualquiera:**\n' +
+      '• `/parche` — últimos cambios del juego\n' +
+      '• `/tienda` — lo que hay hoy\n' +
+      '• `/heroe` — datos de un héroe\n' +
+      '• `/meta` — héroes más jugados\n' +
+      '• `/ayuda` — cómo usarme\n\n' +
+      'Si administras el servidor, toca **Configurar** y elige idioma y canal: llegan todos los avisos, sin elegir nada más.\n' +
+      '¿Haces stream? Toca **Overlay para OBS** y te muestro cómo se ve.\n' +
+      'Mi página: https://soofiaa.github.io/athena-bot/\n\n' +
+      '**Hi! I am Athena**\n' +
+      'I post **Overwatch** news: game changes, shop and season news.\n\n' +
+      '**Commands for everyone:**\n' +
+      '• `/parche` — latest game changes\n' +
+      '• `/tienda` — today in the shop\n' +
+      '• `/heroe` — hero details\n' +
+      '• `/meta` — most played heroes\n' +
+      '• `/ayuda` — how to use me\n\n' +
+      'If you run this server, tap **Configurar** and pick a language and channel: all announcements arrive there.\n' +
+      'Streaming? Tap **Overlay para OBS** to see how it looks.\n' +
+      'My page: https://soofiaa.github.io/athena-bot/',
     langSet: (name) => `✅ Idioma cambiado a **${name}**.`,
     langNoGuild: 'Este comando solo funciona dentro de un servidor.',
     langNoPerm: 'Solo un administrador del servidor puede cambiar el idioma.',
@@ -304,6 +325,18 @@ const TEXT = {
     catShop: 'tienda',
     catNews: 'noticias',
     cooldown: (sec) => `⏳ Espera ${sec} segundo${sec === 1 ? '' : 's'} antes de usar ese comando de nuevo.`,
+    btnConfig: 'Configurar',
+    btnOverlay: 'Overlay para OBS',
+    panelNoAdmin: 'Esto lo puede hacer un administrador del servidor. 🙂',
+    panelTitle: '**Configura Athena** (una sola vez)\n1. Elige el idioma.\n2. Elige el canal donde quieres los avisos.\nY listo: llegan todos los avisos a ese canal, sin elegir nada más.',
+    panelLangPlaceholder: 'Idioma / Language',
+    panelChannelPlaceholder: 'Canal de avisos / Announcements channel',
+    panelDone: (canal) => `✅ Listo: los avisos llegarán a ${canal}.`,
+    overlayInfo: '🎥 **Overlay para OBS**\n\nUna ventanita para tu stream que muestra tu nombre, tu rango y tus últimas 10 partidas (verde = ganada, rojo = perdida). La franja alterna sola cada pocos segundos entre tus últimas 10 partidas y tu registro de la temporada competitiva: cuántas llevas ganadas y perdidas, con tu porcentaje de victorias. En las imágenes se ven las dos vistas.\n\nSe pone en OBS con un enlace, sin instalar nada. Solo necesitas tu BattleTag vinculado con `/vincular` y tu perfil de Overwatch público.\n\nLas imágenes son un ejemplo: así se vería con tu nombre, tu rango y los héroes que jugaste en cada partida.\n\nOjo: el historial se empieza a armar desde que activas el overlay. Las partidas que jugaste antes no aparecen; la franja se va llenando con cada partida nueva, así que al principio puede verse vacía o con pocas casillas.\n\nCuesta **$2.990 al mes** por PayPal. La autorización es manual: la dueña revisa cada pedido. Al pagar por PayPal, escribe tu nombre de Discord en la nota del pago, para poder comprobar tu transferencia y autorizarte.',
+    btnOverlayAsk: 'Pedir el overlay',
+    overlaySent: '✅ ¡Pedido enviado! La autorización es manual, así que puede demorar un poco. Si te aprueban, el overlay cuesta **$2.990 al mes** por PayPal y te llegará el enlace con las instrucciones de pago.',
+    overlayWait: 'Ya pediste el overlay hace poco 🙂. Tu pedido sigue en revisión; puedes volver a pedirlo mañana.',
+    overlayFail: 'No pude enviar tu pedido en este momento 😔. No es tu culpa: inténtalo de nuevo más tarde.',
   },
   en: {
     apiDown: '⚠️ The Overwatch data API (OverFast) is not responding. Hero, profile and stats commands may fail until it recovers.',
@@ -394,7 +427,28 @@ const TEXT = {
       '**Most used commands:** `/parche` the latest changes, `/tienda` what is in the shop today, `/perfil` your numbers (connect your account first with `/vincular`).\n' +
       'Full manual: https://soofiaa.github.io/athena-bot/manual.html',
     welcome:
-      '👋 **Hi! I am Athena Bot.**\n\nI speak **English** and **Spanish**. The default server language is **Spanish**.\n⚙️ **How to set it up** (an administrator, just once):\n1. `/idioma` to pick **Spanish** or **English**.\n2. `/configurar` and choose the announcement **channel**; there you also toggle **patches**, **shop** and **news**, plus an optional **role** to mention.\n3. Done: announcements arrive in that channel on their own.\n🌐 Website and manual: https://soofiaa.github.io/athena-bot/\n\n**¡Hola! Soy Athena Bot.** Hablo **español** e **inglés**; el idioma predeterminado es **español**.\n⚙️ **Cómo configurarlo** (un administrador, una sola vez):\n1. `/idioma` para elegir **español** o **English**.\n2. `/configurar` y elige el **canal** de avisos; ahí mismo activas **parches**, **tienda** y **noticias**, y un **rol** a mencionar si quieres.\n3. Listo: los avisos llegan solos a ese canal.\n🌐 Sitio y manual: https://soofiaa.github.io/athena-bot/',
+      '👋 **¡Hola! Soy Athena**\n' +
+      'Aviso las novedades de **Overwatch**: cambios del juego, tienda y noticias de temporada.\n\n' +
+      '**Comandos para cualquiera:**\n' +
+      '• `/parche` — últimos cambios del juego\n' +
+      '• `/tienda` — lo que hay hoy\n' +
+      '• `/heroe` — datos de un héroe\n' +
+      '• `/meta` — héroes más jugados\n' +
+      '• `/ayuda` — cómo usarme\n\n' +
+      'Si administras el servidor, toca **Configurar** y elige idioma y canal: llegan todos los avisos, sin elegir nada más.\n' +
+      '¿Haces stream? Toca **Overlay para OBS** y te muestro cómo se ve.\n' +
+      'Mi página: https://soofiaa.github.io/athena-bot/\n\n' +
+      '**Hi! I am Athena**\n' +
+      'I post **Overwatch** news: game changes, shop and season news.\n\n' +
+      '**Commands for everyone:**\n' +
+      '• `/parche` — latest game changes\n' +
+      '• `/tienda` — today in the shop\n' +
+      '• `/heroe` — hero details\n' +
+      '• `/meta` — most played heroes\n' +
+      '• `/ayuda` — how to use me\n\n' +
+      'If you run this server, tap **Configurar** and pick a language and channel: all announcements arrive there.\n' +
+      'Streaming? Tap **Overlay para OBS** to see how it looks.\n' +
+      'My page: https://soofiaa.github.io/athena-bot/',
     langSet: (name) => `✅ Language changed to **${name}**.`,
     langNoGuild: 'This command only works inside a server.',
     langNoPerm: 'Only a server administrator can change the language.',
@@ -417,6 +471,18 @@ const TEXT = {
     catShop: 'shop',
     catNews: 'news',
     cooldown: (sec) => `⏳ Wait ${sec} second${sec === 1 ? '' : 's'} before using that command again.`,
+    btnConfig: 'Configurar',
+    btnOverlay: 'Overlay para OBS',
+    panelNoAdmin: 'Only a server administrator can do this. 🙂',
+    panelTitle: '**Set up Athena** (just once)\n1. Pick the language.\n2. Pick the channel for announcements.\nDone: all announcements arrive there, nothing else to pick.',
+    panelLangPlaceholder: 'Idioma / Language',
+    panelChannelPlaceholder: 'Canal de avisos / Announcements channel',
+    panelDone: (canal) => `✅ Done: announcements will arrive in ${canal}.`,
+    overlayInfo: '🎥 **OBS Overlay**\n\nA little window for your stream showing your name, your rank and your last 10 matches (green = win, red = loss). The strip switches on its own every few seconds between your last 10 matches and your competitive season record: how many you have won and lost, with your win percentage. Both views are shown in the images.\n\nYou add it to OBS with a link, nothing to install. You just need your BattleTag linked with `/vincular` and a public Overwatch profile.\n\nThe images are an example: that is how it would look with your name, your rank and the heroes you played in each match.\n\nHeads up: your history starts building from the moment you activate the overlay. Matches you played before will not show up; the strip fills in with every new match, so at first it may look empty or have just a few boxes.\n\nIt costs **$2.990 CLP a month** via PayPal. Approval is manual: the owner reviews every request. When you pay via PayPal, write your Discord name in the payment note so your transfer can be verified and approved.',
+    btnOverlayAsk: 'Ask for the overlay',
+    overlaySent: '✅ Request sent! Approval is manual, so it may take a little while. If approved, the overlay costs **$2.990 CLP a month** via PayPal and you will get the link with payment instructions.',
+    overlayWait: 'You already asked for the overlay recently 🙂. Your request is still being reviewed; you can ask again tomorrow.',
+    overlayFail: 'I could not send your request right now 😔. It is not your fault: please try again later.',
   },
 };
 

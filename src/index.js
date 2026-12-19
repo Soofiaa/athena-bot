@@ -10,9 +10,14 @@ const {
   ButtonBuilder,
   ButtonStyle,
   ComponentType,
+  StringSelectMenuBuilder,
+  ChannelSelectMenuBuilder,
+  ChannelType,
+  PermissionFlagsBits,
+  AttachmentBuilder,
 } = require('discord.js');
 const { fetchPatches, patchNotesUrl } = require('./patches');
-const { loadState, saveState, getLang, configuredGuilds, getGuildConfig, deleteGuild, alreadyWelcomed, markWelcomed } = require('./state');
+const { loadState, saveState, getLang, setLang, configuredGuilds, getGuildConfig, setGuildConfig, deleteGuild, alreadyWelcomed, markWelcomed } = require('./state');
 const { fetchShop, formatPrice, SHOP_URL, OFFICIAL_SHOP_URL } = require('./shop');
 const { onStatusChange } = require('./api');
 const { fetchNews, isSeasonNews } = require('./news');
@@ -294,7 +299,12 @@ async function presentarse(guild) {
   try {
     const channel = guild.systemChannel || guild.channels.cache.find((c) => c.isTextBased() && c.permissionsFor(guild.members.me)?.has('SendMessages'));
     if (channel) {
-      await channel.send(tx(getLang(guild.id)).welcome);
+      const t = tx(getLang(guild.id));
+      const row = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('athena_configurar').setLabel(t.btnConfig).setStyle(ButtonStyle.Primary),
+        new ButtonBuilder().setCustomId('athena_overlay').setLabel(t.btnOverlay).setStyle(ButtonStyle.Secondary)
+      );
+      await channel.send({ content: t.welcome, components: [row] });
       markWelcomed(guild.id);
     }
   } catch (err) {
@@ -357,7 +367,137 @@ function cooldownLeft(userId, commandName) {
   return 0;
 }
 
+
+// --- Botones de bienvenida: Configurar (admin) y Overlay para OBS ---
+const overlayPedidos = new Map(); // userId -> último pedido (anti-spam 24 h)
+
+function panelConfig(lang) {
+  const t = tx(lang);
+  return {
+    content: t.panelTitle,
+    ephemeral: true,
+    components: [
+      new ActionRowBuilder().addComponents(
+        new StringSelectMenuBuilder()
+          .setCustomId('athena_panel_idioma')
+          .setPlaceholder(t.panelLangPlaceholder)
+          .addOptions(
+            { label: 'Español', value: 'es' },
+            { label: 'English', value: 'en' }
+          )
+      ),
+      new ActionRowBuilder().addComponents(
+        new ChannelSelectMenuBuilder()
+          .setCustomId('athena_panel_canal')
+          .setPlaceholder(t.panelChannelPlaceholder)
+          .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+      ),
+    ],
+  };
+}
+
+async function manejarBotones(interaction) {
+  const lang = getLang(interaction.guildId);
+  const t = tx(lang);
+  const esAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild);
+
+  if (interaction.customId === 'athena_configurar') {
+    if (!esAdmin) {
+      await interaction.reply({ content: t.panelNoAdmin, ephemeral: true });
+      return true;
+    }
+    await interaction.reply(panelConfig(lang));
+    return true;
+  }
+
+  if (interaction.customId === 'athena_panel_idioma') {
+    if (!esAdmin) {
+      await interaction.reply({ content: t.panelNoAdmin, ephemeral: true });
+      return true;
+    }
+    const nuevo = interaction.values[0];
+    setLang(interaction.guildId, nuevo);
+    await interaction.update({ ...panelConfig(nuevo), ephemeral: undefined });
+    return true;
+  }
+
+  if (interaction.customId === 'athena_panel_canal') {
+    if (!esAdmin) {
+      await interaction.reply({ content: t.panelNoAdmin, ephemeral: true });
+      return true;
+    }
+    const canalId = interaction.values[0];
+    setGuildConfig(interaction.guildId, {
+      channelId: canalId,
+      categories: { parches: true, tienda: true, noticias: true },
+    });
+    await interaction.update({ content: t.panelDone(`<#${canalId}>`), components: [] });
+    return true;
+  }
+
+  if (interaction.customId === 'athena_overlay') {
+    // Primero explica qué es, con imagen de ejemplo; el pedido va en otro botón.
+    const imagen = new AttachmentBuilder(path.join(__dirname, '..', 'assets', 'overlay-ejemplo.png'));
+    const imagenTemporada = new AttachmentBuilder(path.join(__dirname, '..', 'assets', 'overlay-ejemplo-temporada.png'));
+    await interaction.reply({
+      content: t.overlayInfo,
+      files: [imagen, imagenTemporada],
+      ephemeral: true,
+      components: [
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId('athena_overlay_pedir').setLabel(t.btnOverlayAsk).setStyle(ButtonStyle.Primary)
+        ),
+      ],
+    });
+    return true;
+  }
+
+  if (interaction.customId === 'athena_overlay_pedir') {
+    const ultimo = overlayPedidos.get(interaction.user.id) || 0;
+    if (Date.now() - ultimo < 24 * 60 * 60 * 1000) {
+      await interaction.reply({ content: t.overlayWait, ephemeral: true });
+      return true;
+    }
+    const ownerId = process.env.OVERLAY_OWNER_ID;
+    let enviado = false;
+    if (ownerId) {
+      try {
+        const owner = await client.users.fetch(ownerId);
+        await owner.send(
+          `🎥 Pedido de overlay\n` +
+          `Persona: ${interaction.user.tag} (${interaction.user.id})\n` +
+          `Servidor: ${interaction.guild?.name || 'sin servidor'} (${interaction.guildId || '-'})\n` +
+          `Precio acordado: $2.990 al mes por PayPal. Aprueba o rechaza desde tu panel.`
+        );
+        enviado = true;
+      } catch (err) {
+        console.error('No pude enviar el pedido de overlay por DM:', err.message);
+      }
+    } else {
+      console.error('Pedido de overlay sin OVERLAY_OWNER_ID: no se pudo avisar a la dueña.');
+    }
+    if (enviado) overlayPedidos.set(interaction.user.id, Date.now());
+    await interaction.reply({
+      content: enviado ? t.overlaySent : t.overlayFail,
+      ephemeral: true,
+    });
+    return true;
+  }
+
+  return false;
+}
+
 client.on(Events.InteractionCreate, async (interaction) => {
+  // Botones y menús de la bienvenida (persistentes por customId)
+  if (interaction.isButton() || interaction.isStringSelectMenu() || interaction.isChannelSelectMenu()) {
+    try {
+      if (await manejarBotones(interaction)) return;
+    } catch (err) {
+      console.error('Error en botones de bienvenida:', err.message);
+    }
+    return;
+  }
+
   // Autocompletado de nombres (héroes, mapas)
   if (interaction.isAutocomplete()) {
     try {
