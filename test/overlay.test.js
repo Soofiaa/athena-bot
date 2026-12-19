@@ -322,3 +322,48 @@ test('panel sin recarga: acciones responden JSON y vista parcial', async () => {
   assert.equal(post.status, 200);
   assert.equal(JSON.parse(post.out).ok, true);
 });
+
+test('panel: el estado de vencimiento no se repite entre texto y pastilla', async () => {
+  process.env.CLIENT_ID = '123456789012345678';
+  process.env.DISCORD_CLIENT_SECRET = 'secreto-de-prueba';
+  process.env.ADMIN_SESSION_SECRET = 'secreto-de-prueba';
+  process.env.ADMIN_REDIRECT_URI = 'https://example.test/admin/callback';
+  delete process.env.DISCORD_TOKEN;
+  delete require.cache[require.resolve('../src/admin')];
+  const { createAdminHandler, makeSession } = require('../src/admin');
+  const day = 86400000;
+  const at = (days) => new Date(Date.now() + days * day).toISOString();
+  const handler = createAdminHandler({
+    listAccess: () => [
+      { userId: '111111111111111111', status: 'expired', expiresAt: at(-1), months: 1 },
+      { userId: '222222222222222222', expiresAt: at(3), months: 1 },
+      { userId: '333333333333333333', expiresAt: at(60), months: 3 },
+      { userId: '444444444444444444' },
+    ],
+    grantAccess: () => true,
+    renewAccess: () => ({ expiresAt: null }),
+    revokeAccess: () => ({ hadAccess: true, hadOverlay: false }),
+    getOverlay: () => null,
+    listRequests: () => [],
+    resolveRequest: () => null,
+  });
+  const cookie = `athena_admin=${encodeURIComponent(makeSession(process.env.OVERLAY_OWNER_ID))}`;
+  let out = '';
+  const req = { method: 'GET', headers: { cookie }, async *[Symbol.asyncIterator]() {} };
+  const res = { writeHead() {}, end(chunk) { out = chunk || ''; } };
+  await handler(req, res, new URL('https://example.test/admin?partial=1'));
+  // Sin los selectores de meses, que también ofrecen «Sin vencimiento».
+  const rowsOnly = out.replace(/<select[\s\S]*?<\/select>/g, '');
+  const count = (re) => (rowsOnly.match(re) || []).length;
+  // Cada estado aparece una sola vez: en su pastilla de color.
+  assert.equal(count(/Sin vencimiento/g), 1);
+  assert.doesNotMatch(rowsOnly, /· sin vencimiento/);
+  assert.equal(count(/Vence pronto/g), 1);
+  assert.doesNotMatch(rowsOnly, /· vence pronto/);
+  assert.equal(count(/>Vencida</g), 1);
+  assert.doesNotMatch(rowsOnly, /vencida el/);
+  // La fecha normal va en la pastilla; el texto deja días y meses.
+  const normalDate = new Date(at(60)).toLocaleDateString('es-CL');
+  assert.equal(count(new RegExp(normalDate.replace(/[-/]/g, '[-/]'), 'g')), 1);
+  assert.match(out, /quedan 60 días · 3 meses/);
+});

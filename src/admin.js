@@ -432,19 +432,25 @@ function createAdminHandler({ listAccess, grantAccess, renewAccess, revokeAccess
         const searchText = esc(`${name} ${user?.username || ''} ${entry.userId} ${overlay?.player?.label || ''}`).toLowerCase();
         const expired = entry.status === 'expired' || (entry.expiresAt && new Date(entry.expiresAt).getTime() <= Date.now());
         const daysLeft = entry.expiresAt ? Math.ceil((new Date(entry.expiresAt).getTime() - Date.now()) / 86400000) : null;
-        const expiryText = !entry.expiresAt
-          ? 'sin vencimiento'
+        const expiryDate = entry.expiresAt ? new Date(entry.expiresAt).toLocaleDateString('es-CL') : null;
+        const monthsText = entry.months ? ` · ${entry.months} ${entry.months === 1 ? 'mes' : 'meses'}` : '';
+        // La pastilla lleva el estado; el texto solo agrega el detalle que
+        // la pastilla no muestra, para no repetir la misma información.
+        const expiryDetail = !entry.expiresAt
+          ? ''
           : expired
-            ? `<span class="expired">vencida el ${new Date(entry.expiresAt).toLocaleDateString('es-CL')}</span>`
-            : `hasta el ${new Date(entry.expiresAt).toLocaleDateString('es-CL')} (${daysLeft} ${daysLeft === 1 ? 'día' : 'días'})${entry.months ? ` · ${entry.months} ${entry.months === 1 ? 'mes' : 'meses'}` : ''}${daysLeft <= 7 ? ' <span class="warn">· vence pronto</span>' : ''}`;
+            ? ` · venció el ${expiryDate}`
+            : daysLeft <= 7
+              ? ` · hasta el ${expiryDate} (${daysLeft} ${daysLeft === 1 ? 'día' : 'días'})${monthsText}`
+              : ` · quedan ${daysLeft} días${monthsText}`;
         const pill = expired
           ? '<span class="pill expired">Vencida</span>'
           : !entry.expiresAt
             ? '<span class="pill none">Sin vencimiento</span>'
             : daysLeft <= 7
               ? '<span class="pill soon">Vence pronto</span>'
-              : `<span class="pill">${new Date(entry.expiresAt).toLocaleDateString('es-CL')}</span>`;
-        rows.push(`<div class="crow searchable" data-search="${searchText}"><button type="button" class="expandable" aria-expanded="false" onclick="toggleCrow(this)"><span class="crow-head"><span><strong>${esc(name)}</strong><span class="muted" style="display:block">ID ${entry.userId}${overlay?.player?.label ? ` · ${esc(overlay.player.label)}` : ''} · ${overlay ? 'overlay activo' : 'sin overlay todavía'} · ${expiryText}</span></span><span class="btns">${pill}<span class="chev" aria-hidden="true">›</span></span></span></button>
+              : `<span class="pill">${expiryDate}</span>`;
+        rows.push(`<div class="crow searchable" data-search="${searchText}"><button type="button" class="expandable" aria-expanded="false" onclick="toggleCrow(this)"><span class="crow-head"><span><strong>${esc(name)}</strong><span class="muted" style="display:block">ID ${entry.userId}${overlay?.player?.label ? ` · ${esc(overlay.player.label)}` : ''} · ${overlay ? 'overlay activo' : 'sin overlay todavía'}${expiryDetail}</span></span><span class="btns">${pill}<span class="chev" aria-hidden="true">›</span></span></span></button>
           <div class="acts">
           <form class="inline months" method="post" action="/admin/access">
             <input type="hidden" name="csrf" value="${csrf}">
