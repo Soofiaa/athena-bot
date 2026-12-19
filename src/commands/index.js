@@ -15,5 +15,5 @@ module.exports = [
   require('./vincular'),
   require('./comparar'),
   require('./configurar'),
-  require('./overlay'),
+  require('./ayuda'),
 ];

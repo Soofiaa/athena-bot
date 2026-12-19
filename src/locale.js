@@ -271,6 +271,15 @@ const TEXT = {
     metaPicked: 'elegido',
     metaWins: 'victorias',
     metaBanned: 'baneado',
+    helpTitle: '👋 ¡Hola! Soy Athena',
+    helpBody:
+      'Aviso las novedades de **Overwatch**: cambios del juego, tienda y noticias de temporada. Así no tienen que andar buscando.\n\n' +
+      '**Para partir** (una persona administradora, una sola vez):\n' +
+      '1. Escribe `/configurar` y elige el canal donde quieres mis avisos.\n' +
+      '2. Si quieres cambiar el idioma, usa `/idioma`.\n' +
+      'Y listo: llegan **todos** los avisos a ese canal, sin elegir nada más.\n\n' +
+      '**Comandos que más se usan:** `/parche` lo último que cambió, `/tienda` lo que hay hoy en la tienda, `/perfil` tus números (primero conecta tu cuenta con `/vincular`).\n' +
+      'Manual completo: https://soofiaa.github.io/athena-bot/manual.html',
     welcome:
       '👋 **¡Hola! Soy Athena Bot.**\n\nBot en **español** e **inglés**. El idioma predeterminado del servidor es **español**.\n⚙️ **Cómo configurarlo** (un administrador, una sola vez):\n1. `/idioma` para elegir **español** o **English**.\n2. `/configurar` y elige el **canal** de avisos; ahí mismo activas **parches**, **tienda** y **noticias**, y un **rol** a mencionar si quieres.\n3. Listo: los avisos llegan solos a ese canal.\n🌐 Sitio y manual: https://soofiaa.github.io/athena-bot/\n\n**Hi! I am Athena Bot.** I speak **English** and **Spanish**. The default server language is **Spanish**.\n⚙️ **How to set it up** (an administrator, just once):\n1. `/idioma` to pick **Spanish** or **English**.\n2. `/configurar` and choose the announcement **channel**; there you also toggle **patches**, **shop** and **news**, plus an optional **role** to mention.\n3. Done: announcements arrive in that channel on their own.\n🌐 Website and manual: https://soofiaa.github.io/athena-bot/',
     langSet: (name) => `✅ Idioma cambiado a **${name}**.`,
@@ -375,6 +384,15 @@ const TEXT = {
     metaPicked: 'picked',
     metaWins: 'wins',
     metaBanned: 'banned',
+    helpTitle: '👋 Hi! I am Athena',
+    helpBody:
+      'I post **Overwatch** news: game changes, shop and season news, so you do not have to go looking.\n\n' +
+      '**To start** (an administrator, just once):\n' +
+      '1. Type `/configurar` and pick the channel for my announcements.\n' +
+      '2. To change the language, use `/idioma`.\n' +
+      'Done: **all** announcements arrive in that channel, nothing else to pick.\n\n' +
+      '**Most used commands:** `/parche` the latest changes, `/tienda` what is in the shop today, `/perfil` your numbers (connect your account first with `/vincular`).\n' +
+      'Full manual: https://soofiaa.github.io/athena-bot/manual.html',
     welcome:
       '👋 **Hi! I am Athena Bot.**\n\nI speak **English** and **Spanish**. The default server language is **Spanish**.\n⚙️ **How to set it up** (an administrator, just once):\n1. `/idioma` to pick **Spanish** or **English**.\n2. `/configurar` and choose the announcement **channel**; there you also toggle **patches**, **shop** and **news**, plus an optional **role** to mention.\n3. Done: announcements arrive in that channel on their own.\n🌐 Website and manual: https://soofiaa.github.io/athena-bot/\n\n**¡Hola! Soy Athena Bot.** Hablo **español** e **inglés**; el idioma predeterminado es **español**.\n⚙️ **Cómo configurarlo** (un administrador, una sola vez):\n1. `/idioma` para elegir **español** o **English**.\n2. `/configurar` y elige el **canal** de avisos; ahí mismo activas **parches**, **tienda** y **noticias**, y un **rol** a mencionar si quieres.\n3. Listo: los avisos llegan solos a ese canal.\n🌐 Sitio y manual: https://soofiaa.github.io/athena-bot/',
     langSet: (name) => `✅ Language changed to **${name}**.`,
