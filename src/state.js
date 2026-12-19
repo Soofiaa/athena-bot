@@ -26,9 +26,10 @@ function loadState() {
       guilds: data.guilds && typeof data.guilds === 'object' ? data.guilds : {},
       players: data.players && typeof data.players === 'object' ? data.players : {},
       welcomed: Array.isArray(data.welcomed) ? data.welcomed : [],
+      welcomeMessages: data.welcomeMessages && typeof data.welcomeMessages === 'object' ? data.welcomeMessages : {},
     };
   } catch {
-    return { seen: [], shop: null, news: null, languages: {}, guilds: {}, players: {}, welcomed: [] };
+    return { seen: [], shop: null, news: null, languages: {}, guilds: {}, players: {}, welcomed: [], welcomeMessages: {} };
   }
 }
 
@@ -42,6 +43,7 @@ function saveState(state) {
     guilds: state.guilds || {},
     players: state.players || {},
     welcomed: state.welcomed || [],
+    welcomeMessages: state.welcomeMessages || {},
   };
   fs.writeFileSync(STATE_FILE, JSON.stringify(out, null, 2));
 }
@@ -103,7 +105,8 @@ function deleteGuild(guildId) {
   const languages = { ...state.languages }; delete languages[guildId];
   const guilds = { ...state.guilds }; delete guilds[guildId];
   const welcomed = (state.welcomed || []).filter((id) => id !== guildId);
-  saveState({ ...state, languages, guilds, welcomed });
+  const welcomeMessages = { ...(state.welcomeMessages || {}) }; delete welcomeMessages[guildId];
+  saveState({ ...state, languages, guilds, welcomed, welcomeMessages });
 }
 
 // Presentación de bienvenida: una sola vez por servidor.
@@ -117,6 +120,14 @@ function markWelcomed(guildId) {
   saveState({ ...state, welcomed: [...(state.welcomed || []), guildId] });
 }
 
+function getWelcomeMessage(guildId) {
+  return (loadState().welcomeMessages || {})[guildId] || null;
+}
+function setWelcomeMessage(guildId, channelId, messageId) {
+  const state = loadState();
+  saveState({ ...state, welcomeMessages: { ...(state.welcomeMessages || {}), [guildId]: { channelId, messageId } } });
+}
+
 module.exports = {
   loadState,
   saveState,
@@ -127,4 +138,4 @@ module.exports = {
   configuredGuilds,
   getLinkedPlayer,
   setLinkedPlayer,
-  DEFAULT_LANG, deleteGuild, alreadyWelcomed, markWelcomed };
+  DEFAULT_LANG, deleteGuild, alreadyWelcomed, markWelcomed, getWelcomeMessage, setWelcomeMessage };

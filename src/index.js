@@ -17,7 +17,7 @@ const {
   AttachmentBuilder,
 } = require('discord.js');
 const { fetchPatches, patchNotesUrl } = require('./patches');
-const { loadState, saveState, getLang, setLang, configuredGuilds, getGuildConfig, setGuildConfig, deleteGuild, alreadyWelcomed, markWelcomed } = require('./state');
+const { loadState, saveState, getLang, setLang, configuredGuilds, getGuildConfig, setGuildConfig, deleteGuild, alreadyWelcomed, markWelcomed, getWelcomeMessage, setWelcomeMessage } = require('./state');
 const { fetchShop, formatPrice, SHOP_URL, OFFICIAL_SHOP_URL } = require('./shop');
 const { onStatusChange } = require('./api');
 const { fetchNews, isSeasonNews } = require('./news');
@@ -304,8 +304,27 @@ async function presentarse(guild) {
         new ButtonBuilder().setCustomId('athena_configurar').setLabel(t.btnConfig).setStyle(ButtonStyle.Primary),
         new ButtonBuilder().setCustomId('athena_overlay').setLabel(t.btnOverlay).setStyle(ButtonStyle.Secondary)
       );
-      await channel.send({ content: t.welcome, components: [row] });
+      // Borrar bienvenidas anteriores propias en este canal.
+      let borradas = 0;
+      const guardada = getWelcomeMessage(guild.id);
+      if (guardada && guardada.channelId === channel.id) {
+        try { const m = await channel.messages.fetch(guardada.messageId); await m.delete(); borradas++; } catch {}
+      }
+      try {
+        const historial = await channel.messages.fetch({ limit: 100 });
+        for (const m of historial.values()) {
+          if (m.author.id !== client.user.id) continue;
+          const ids = m.components.flatMap((fila) => fila.components.map((c) => c.customId));
+          if (/Soy Athena|I am Athena/.test(m.content || '') || ids.includes('athena_configurar')) {
+            try { await m.delete(); borradas++; } catch {}
+          }
+        }
+      } catch (err) { console.error(`Bienvenida ${guild.name}: no pude revisar historial:`, err.message); }
+      console.log(`Bienvenida ${guild.name}: anteriores borradas=${borradas}`);
+      const enviada = await channel.send({ content: t.welcome, components: [row] });
+      setWelcomeMessage(guild.id, channel.id, enviada.id);
       markWelcomed(guild.id);
+      console.log(`Bienvenida ${guild.name}: nueva enviada id=${enviada.id}`);
     }
   } catch (err) {
     console.error('No pude enviar la bienvenida:', err.message);
