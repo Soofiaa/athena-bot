@@ -322,7 +322,7 @@ function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay,
           </form></div>`);
       }
       const pending = listRequests ? listRequests() : [];
-      const requestRows = pending.map((r) => `<div class="row"><div><strong>${esc(r.tag)}</strong><div class="muted">ID ${r.userId}${r.guildName ? ` · desde ${esc(r.guildName)}` : ''} · ${new Date(r.requestedAt).toLocaleString('es-CL')}</div></div>
+      const requestRows = pending.map((r) => `<div class="row searchable" data-search="${esc(`${r.tag} ${r.userId} ${r.guildName || ''}`).toLowerCase()}"><div><strong>${esc(r.tag)}</strong><div class="muted">ID ${r.userId}${r.guildName ? ` · desde ${esc(r.guildName)}` : ''} · ${new Date(r.requestedAt).toLocaleString('es-CL')}</div></div>
           <form class="inline" method="post" action="/admin/requests">
             <input type="hidden" name="csrf" value="${csrf}">
             <input type="hidden" name="request_id" value="${r.id}">
@@ -346,7 +346,11 @@ function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay,
         </div>
         <div class="tabpane on" id="tab-pedidos"><section class="card">
           <h2>Pedidos pendientes${pending.length ? ` (${pending.length})` : ''}</h2>
-          ${requestRows.length ? requestRows.join('') : '<p class="muted">No hay pedidos esperando.</p>'}
+          <div class="searchbox"><label for="req-search">Buscar pedido pendiente</label>
+          <input id="req-search" type="search" placeholder="Nombre, ID o servidor…" oninput="filterList('req', this.value)">
+          <div class="result-count" id="req-count" aria-live="polite"></div></div>
+          <div id="req-list">${requestRows.length ? requestRows.join('') : '<p class="muted">No hay pedidos esperando.</p>'}
+          <div class="no-results" id="req-empty">No hay resultados para esa búsqueda.</div></div>
         </section></div>
         <div class="tabpane" id="tab-autorizados"><div class="cols">
         <div><section class="card">
@@ -363,7 +367,7 @@ function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay,
         <div><section class="card">
           <h2>Personas autorizadas</h2>
           <div class="searchbox"><label for="auth-search">Buscar persona autorizada</label>
-          <input id="auth-search" type="search" placeholder="Nombre o ID…" oninput="filterAuthorized(this.value)">
+          <input id="auth-search" type="search" placeholder="Nombre o ID…" oninput="filterList('auth', this.value)">
           <div class="result-count" id="auth-count" aria-live="polite"></div></div>
           <div id="auth-list">${rows.length ? rows.join('') : '<p class="muted">Nadie más tiene acceso todavía.</p>'}
           <div class="no-results" id="auth-empty">No hay resultados para esa búsqueda.</div></div>
@@ -374,16 +378,16 @@ function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay,
           document.querySelectorAll('.tabpane').forEach((el) => el.classList.toggle('on', el.id === 'tab-' + name));
           document.querySelectorAll('.tabs button').forEach((el) => el.classList.toggle('active', el === btn));
         }
-        function filterAuthorized(value) {
+        function filterList(prefix, value) {
           const q = String(value || '').trim().toLowerCase();
           let shown = 0;
-          document.querySelectorAll('#auth-list .searchable').forEach((el) => {
+          document.querySelectorAll('#' + prefix + '-list .searchable').forEach((el) => {
             const match = !q || (el.dataset.search || '').includes(q);
             el.style.display = match ? '' : 'none';
             if (match) shown += 1;
           });
-          document.getElementById('auth-empty').style.display = q && shown === 0 ? 'block' : 'none';
-          document.getElementById('auth-count').textContent = q ? shown + (shown === 1 ? ' resultado' : ' resultados') : '';
+          document.getElementById(prefix + '-empty').style.display = q && shown === 0 ? 'block' : 'none';
+          document.getElementById(prefix + '-count').textContent = q ? shown + (shown === 1 ? ' resultado' : ' resultados') : '';
         }
         </script>
         <form method="post" action="/admin/logout" class="actions"><button class="secondary" type="submit">Cerrar sesión</button></form>
