@@ -127,7 +127,7 @@ async function discordUser(userId) {
   return res.json();
 }
 
-function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay, adminSetupTokenValid, consumeAdminSetupToken }) {
+function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay, adminSetupTokenValid, consumeAdminSetupToken, listRequests, resolveRequest }) {
   return async function handleAdmin(req, res, url) {
     if (!url.pathname.startsWith('/admin')) return false;
     const c = config();
@@ -281,6 +281,23 @@ function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay,
       return true;
     }
 
+    if (url.pathname === '/admin/requests' && req.method === 'POST') {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const form = new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
+      if (!safeEqual(form.get('csrf'), csrf)) {
+        send(res, 403, page('Acceso denegado', '<h1>Acceso denegado</h1>'));
+        return true;
+      }
+      const action = form.get('action');
+      const resolved = resolveRequest(form.get('request_id'), action === 'approve' ? 'approved' : 'rejected', session.userId);
+      const message = resolved
+        ? (action === 'approve' ? `Pedido aprobado: ${resolved.tag} ya puede activar su overlay.` : `Pedido rechazado: ${resolved.tag}.`)
+        : 'Ese pedido ya no está pendiente.';
+      send(res, 302, '', 'text/plain', { Location: `/admin?msg=${encodeURIComponent(message)}` });
+      return true;
+    }
+
     if (url.pathname === '/admin' && req.method === 'GET') {
       const allowed = listAccess();
       const rows = [];
@@ -296,12 +313,25 @@ function createAdminHandler({ listAccess, grantAccess, revokeAccess, getOverlay,
             <button class="danger" type="submit">Quitar acceso</button>
           </form></div>`);
       }
+      const pending = listRequests ? listRequests() : [];
+      const esc = (v) => String(v || '').replace(/[<>&"]/g, '');
+      const requestRows = pending.map((r) => `<div class="row"><div><strong>${esc(r.tag)}</strong><div class="muted">ID ${r.userId}${r.guildName ? ` · desde ${esc(r.guildName)}` : ''} · ${new Date(r.requestedAt).toLocaleString('es-CL')}</div></div>
+          <form class="inline" method="post" action="/admin/requests">
+            <input type="hidden" name="csrf" value="${csrf}">
+            <input type="hidden" name="request_id" value="${r.id}">
+            <button type="submit" name="action" value="approve">Autorizar</button>
+            <button class="danger" type="submit" name="action" value="reject">Rechazar</button>
+          </form></div>`);
       const msg = url.searchParams.get('msg');
       const temporary = url.searchParams.get('tmp') === '1';
       send(res, 200, page('Acceso al overlay', `
         <h1>Acceso al overlay</h1>
         <p class="sub">Solo las personas autorizadas aquí pueden activar su overlay. Quitar el acceso también borra su overlay y revoca su enlace.</p>
         ${msg ? `<p class="ok" id="admin-msg" role="status">${msg.replace(/[<>&"]/g, '')}</p>` : ''}
+        <section class="card">
+          <h2>Pedidos pendientes${pending.length ? ` (${pending.length})` : ''}</h2>
+          ${requestRows.length ? requestRows.join('') : '<p class="muted">No hay pedidos esperando.</p>'}
+        </section>
         <section class="card">
           <h2>Autorizar a alguien</h2>
           <form method="post" action="/admin/access">

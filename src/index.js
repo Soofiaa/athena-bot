@@ -392,7 +392,6 @@ function cooldownLeft(userId, commandName) {
 
 
 // --- Botones de bienvenida: Configurar (admin) y Overlay para OBS ---
-const overlayPedidos = new Map(); // userId -> último pedido (anti-spam 24 h)
 
 function panelConfig(lang) {
   const t = tx(lang);
@@ -487,32 +486,16 @@ async function manejarBotones(interaction) {
   }
 
   if (interaction.customId === 'athena_overlay_pedir') {
-    const ultimo = overlayPedidos.get(interaction.user.id) || 0;
-    if (Date.now() - ultimo < 24 * 60 * 60 * 1000) {
-      await interaction.reply({ content: t.overlayWait, ephemeral: true });
-      return true;
-    }
-    const ownerId = process.env.OVERLAY_OWNER_ID;
-    let enviado = false;
-    if (ownerId) {
-      try {
-        const owner = await client.users.fetch(ownerId);
-        await owner.send(
-          `🎥 Pedido de overlay\n` +
-          `Persona: ${interaction.user.tag} (${interaction.user.id})\n` +
-          `Servidor: ${interaction.guild?.name || 'sin servidor'} (${interaction.guildId || '-'})\n` +
-          `Precio acordado: $2.990 pesos chilenos (CLP) al mes por PayPal. Aprueba o rechaza desde tu panel.`
-        );
-        enviado = true;
-      } catch (err) {
-        console.error('No pude enviar el pedido de overlay por DM:', err.message);
-      }
-    } else {
-      console.error('Pedido de overlay sin OVERLAY_OWNER_ID: no se pudo avisar a la dueña.');
-    }
-    if (enviado) overlayPedidos.set(interaction.user.id, Date.now());
+    // El pedido queda registrado en el panel de la dueña, sin DM.
+    const { addRequest } = require('./overlay');
+    const result = addRequest({
+      userId: interaction.user.id,
+      tag: interaction.user.tag,
+      guildName: interaction.guild?.name || '',
+      guildId: interaction.guildId,
+    });
     await interaction.reply({
-      content: enviado ? t.overlaySent : t.overlayFail,
+      content: result.ok ? t.overlaySent : t.overlayWait,
       ephemeral: true,
     });
     return true;

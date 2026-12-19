@@ -23,7 +23,7 @@ let heroesCache = { time: 0, byKey: {} };
 let notifyFailure = null;
 
 function emptyStore() {
-  return { overlays: {}, access: {} };
+  return { overlays: {}, access: {}, requests: [] };
 }
 
 function loadStore() {
@@ -32,6 +32,7 @@ function loadStore() {
     const data = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
     storeCache = data && typeof data.overlays === 'object' ? data : emptyStore();
     if (!storeCache.access || typeof storeCache.access !== 'object') storeCache.access = {};
+    if (!Array.isArray(storeCache.requests)) storeCache.requests = [];
   } catch {
     storeCache = emptyStore();
   }
@@ -75,6 +76,44 @@ function revokeAccess(userId) {
   delete store.overlays[id];
   if (hadAccess || hadOverlay) saveStore();
   return { hadAccess, hadOverlay };
+}
+
+// Pedidos del overlay: quedan registrados en el panel de la dueña,
+// sin DM. Anti-spam: un pedido por persona cada 24 h.
+function addRequest({ userId, tag, guildName, guildId }) {
+  const store = loadStore();
+  const now = Date.now();
+  const recent = store.requests.some((r) => r.userId === String(userId)
+    && now - new Date(r.requestedAt).getTime() < 24 * 60 * 60 * 1000);
+  if (recent) return { ok: false, reason: 'recent' };
+  const request = {
+    id: crypto.randomBytes(8).toString('hex'),
+    userId: String(userId),
+    tag: String(tag || ''),
+    guildName: String(guildName || ''),
+    guildId: guildId ? String(guildId) : null,
+    requestedAt: new Date(now).toISOString(),
+    status: 'pending',
+  };
+  store.requests.push(request);
+  saveStore();
+  return { ok: true, request };
+}
+
+function listRequests() {
+  return loadStore().requests.filter((r) => r.status === 'pending');
+}
+
+function resolveRequest(id, status, resolvedBy) {
+  const store = loadStore();
+  const request = store.requests.find((r) => r.id === String(id) && r.status === 'pending');
+  if (!request) return null;
+  request.status = status;
+  request.resolvedAt = new Date().toISOString();
+  request.resolvedBy = String(resolvedBy);
+  saveStore();
+  if (status === 'approved') grantAccess(request.userId, resolvedBy);
+  return request;
 }
 
 function listAccess() {
@@ -545,7 +584,12 @@ function startOverlayServer({ port = Number(process.env.OVERLAY_PORT || 8787), h
   };
   const handleAdmin = createAdminHandler({
     listAccess,
+  addRequest,
+  listRequests,
+  resolveRequest,
     grantAccess,
+    listRequests,
+    resolveRequest,
     revokeAccess,
     getOverlay,
     adminSetupTokenValid,
@@ -614,6 +658,9 @@ module.exports = {
   grantAccess,
   revokeAccess,
   listAccess,
+  addRequest,
+  listRequests,
+  resolveRequest,
   createAdminSetupToken,
   consumeAdminSetupToken,
   adminSetupTokenValid,

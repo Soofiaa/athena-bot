@@ -213,3 +213,15 @@ test('enlace de configuración del panel es de un solo uso', () => {
   assert.equal(adminSetupTokenValid(token), false);
   assert.equal(consumeAdminSetupToken(token), false);
 });
+
+test('pedidos: se guardan, anti-spam 24 h y aprobar autoriza', () => {
+  const { addRequest, listRequests, resolveRequest, hasAccess } = require('../src/overlay');
+  const r = addRequest({ userId: '111', tag: 'prueba#1', guildName: 'R.E.M.', guildId: '222' });
+  assert.equal(r.ok, true);
+  assert.equal(addRequest({ userId: '111', tag: 'prueba#1' }).ok, false);
+  assert.ok(listRequests().some((x) => x.id === r.request.id));
+  const resolved = resolveRequest(r.request.id, 'approved', 'duena');
+  assert.equal(resolved.status, 'approved');
+  assert.equal(hasAccess('111'), true);
+  assert.ok(!listRequests().some((x) => x.id === r.request.id));
+});
