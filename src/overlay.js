@@ -3,7 +3,7 @@ const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const { getHeroes, getPlayerStats, getPlayerSummary } = require('./api');
-const { divisionName, ROLES } = require('./locale');
+const { divisionName, roleName } = require('./locale');
 const { createAdminHandler } = require('./admin');
 
 // Overlay para OBS con acceso por invitación (Fases 1 y 2).
@@ -197,7 +197,7 @@ function newToken() {
   return crypto.randomBytes(24).toString('base64url');
 }
 
-function createOverlay({ userId, player, platform = 'pc', role = 'support', snapshot }) {
+function createOverlay({ userId, player, platform = 'pc', role = 'support', lang, snapshot }) {
   const store = loadStore();
   const previous = store.overlays[userId];
   const record = {
@@ -205,6 +205,7 @@ function createOverlay({ userId, player, platform = 'pc', role = 'support', snap
     player,
     platform,
     role: ROLES_LIST.includes(role) ? role : 'support',
+    lang: lang === 'en' ? 'en' : lang === 'es' ? 'es' : (previous?.lang === 'en' ? 'en' : 'es'),
     autoRole: true,
     manualRoleAt: null,
     token: previous?.token || newToken(),
@@ -263,6 +264,14 @@ function correctMatch(userId, position, patch) {
   record.matches[index].source = 'manual';
   saveStore();
   return record.matches[index];
+}
+
+function setLangOverlay(userId, lang) {
+  const record = getOverlay(userId);
+  if (!record || !['es', 'en'].includes(lang)) return null;
+  record.lang = lang;
+  saveStore();
+  return record;
 }
 
 function setRole(userId, role) {
@@ -400,9 +409,11 @@ function displayData(record, heroes = {}) {
     username: snap.username || record.player?.label || '',
     season: snap.season ?? null,
     role: record.role,
-    roleLabel: (ROLES[record.role] || record.role).toUpperCase(),
+    lang: record.lang === 'en' ? 'en' : 'es',
+    unranked: record.lang === 'en' ? 'Unranked' : 'Sin rango',
+    roleLabel: roleName(record.role, record.lang === 'en' ? 'en' : 'es').toUpperCase(),
     rank: rank
-      ? { division: rank.division, tier: rank.tier, label: `${divisionName(rank.division, 'es')} ${rank.tier}`, icon: rank.rank_icon || null }
+      ? { division: rank.division, tier: rank.tier, label: `${divisionName(rank.division, record.lang === 'en' ? 'en' : 'es')} ${rank.tier}`, icon: rank.rank_icon || null }
       : null,
     seasonTotals: {
       played,
@@ -497,7 +508,7 @@ async function load(){
       ? '<img alt="" src="'+esc(d.rank.icon)+'">'
       : '<div class="empty">?</div>';
     document.getElementById('name').textContent=d.username;
-    document.getElementById('rank').innerHTML=esc(d.rank?d.rank.label:'Sin rango')+'<small>'+esc(d.roleLabel)+'</small>';
+    document.getElementById('rank').innerHTML=esc(d.rank?d.rank.label:(d.unranked||'Sin rango'))+'<small>'+esc(d.roleLabel)+'</small>';
     const cells=d.last10.map(m=>'<div class="cell '+m.result+'">'+(m.portrait?'<img alt="'+esc(m.name)+'" src="'+esc(m.portrait)+'">':'<div class="unknown">?</div>')+'</div>').join('')
       +'<div class="cell"></div>'.repeat(d.emptyCells);
     document.getElementById('matches').innerHTML=cells;
@@ -615,6 +626,7 @@ module.exports = {
   undoLastMatch,
   correctMatch,
   setRole,
+  setLangOverlay,
   detectMatches,
   applySnapshot,
   displayData,

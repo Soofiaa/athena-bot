@@ -1,6 +1,6 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { getHeroes, findByName, suggest } = require('../api');
-const { getLinkedPlayer } = require('../state');
+const { getLinkedPlayer, getLang } = require('../state');
 const {
   createOverlay,
   deleteOverlay,
@@ -10,6 +10,7 @@ const {
   undoLastMatch,
   correctMatch,
   setRole,
+  setLangOverlay,
   rotateToken,
   displayData,
   heroesByKey,
@@ -69,6 +70,7 @@ function activationGuide(label, url) {
     '',
     '**Comandos útiles**',
     '• `/overlay rol` — cambia el rol del emblema o vuelve al automático.',
+    '• `/overlay idioma` — pone el overlay en español o inglés.',
     '• `/overlay estado` — revisa cómo va tu overlay.',
     '• `/overlay enlace` — te reenvío tu enlace por aquí.',
     '• `/overlay revocar` — borra tu overlay y mata el enlace.',
@@ -91,6 +93,11 @@ module.exports = {
       .addStringOption((o) => o.setName('rol').setDescription('Rol inicial del emblema').addChoices(...roleChoices))
       .addStringOption((o) => o.setName('plataforma').setDescription('Plataforma del rango (por defecto PC)')
         .addChoices({ name: 'PC', value: 'pc' }, { name: 'Consola', value: 'console' })))
+    .addSubcommand((s) => s
+      .setName('idioma')
+      .setDescription('Cambia el idioma del overlay (español o inglés)')
+      .addStringOption((o) => o.setName('idioma').setDescription('Idioma del overlay').setRequired(true)
+        .addChoices({ name: 'Español', value: 'es' }, { name: 'English', value: 'en' })))
     .addSubcommand((s) => s.setName('enlace').setDescription('Muestra tu enlace privado para OBS'))
     .addSubcommand((s) => s
       .setName('rol')
@@ -232,6 +239,7 @@ module.exports = {
           player,
           platform,
           role: interaction.options.getString('rol') || 'support',
+          lang: interaction.options.getString('idioma') || (interaction.guildId ? getLang(interaction.guildId) : 'es'),
           snapshot,
         });
         const dmContent = activationGuide(player.label, overlayUrl(created));
@@ -248,6 +256,18 @@ module.exports = {
 
     if (!record) {
       await interaction.reply({ content: 'Todavía no tienes overlay. Actívalo con `/overlay activar`.', ephemeral: true });
+      return;
+    }
+
+    if (sub === 'idioma') {
+      const lang = interaction.options.getString('idioma');
+      setLangOverlay(userId, lang);
+      await interaction.reply({
+        content: lang === 'en'
+          ? '✅ Overlay language set to English. It will update in OBS in a few seconds.'
+          : '✅ Idioma del overlay cambiado a español. Se actualiza en OBS en unos segundos.',
+        ephemeral: true,
+      });
       return;
     }
 

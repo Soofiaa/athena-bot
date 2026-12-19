@@ -1,6 +1,6 @@
 require('dotenv').config();
 const { REST, Routes, SlashCommandBuilder } = require('discord.js');
-const { localizeCommands } = require('./localize-commands');
+const { localizeCommands } = require("./localize-commands");
 
 // Registra los comandos slash. Ejecutar una vez con: npm run deploy
 const commands = [
@@ -32,14 +32,24 @@ if (!DISCORD_TOKEN || !CLIENT_ID) {
 }
 
 const rest = new REST({ version: '10' }).setToken(DISCORD_TOKEN);
-const route = GUILD_ID
-  ? Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID)
-  : Routes.applicationCommands(CLIENT_ID);
+// Bot público: GLOBAL_COMMANDS=1 registra los comandos para todos los
+// servidores y borra los de servidor para que no aparezcan duplicados.
+const globalCommands = process.env.GLOBAL_COMMANDS === '1' || !GUILD_ID;
 
-rest
-  .put(route, { body: localizeCommands(commands) })
-  .then(() => console.log(`Comandos registrados (${GUILD_ID ? 'servidor' : 'global'}, ${commands.length}).`))
-  .catch((err) => {
-    console.error('Error registrando comandos:', err);
-    process.exit(1);
-  });
+async function deploy() {
+  if (globalCommands) {
+    await rest.put(Routes.applicationCommands(CLIENT_ID), { body: localizeCommands(commands) });
+    if (GUILD_ID) {
+      await rest.put(Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID), { body: [] });
+    }
+    console.log(`Comandos registrados (global, ${commands.length}).`);
+    return;
+  }
+  await rest.put(Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID), { body: localizeCommands(commands) });
+  console.log(`Comandos registrados (servidor, ${commands.length}).`);
+}
+
+deploy().catch((err) => {
+  console.error('Error registrando comandos:', err);
+  process.exit(1);
+});

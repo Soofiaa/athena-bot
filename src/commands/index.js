@@ -16,4 +16,5 @@ module.exports = [
   require('./comparar'),
   require('./configurar'),
   require('./ayuda'),
+  require('./overlay'),
 ];
