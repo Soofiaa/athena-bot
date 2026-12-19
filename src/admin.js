@@ -122,16 +122,16 @@ button,.btn{display:inline-block;border:0;border-radius:10px;padding:12px 18px;b
 button.secondary{background:#213a5c}button.danger{background:#8f2d2d}.row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:14px 0;border-top:1px solid #213a5c;flex-wrap:wrap}
 .row:first-child{border-top:0}.muted{color:#93a7c2;font-size:14px}.ok{color:#65d98a}.err{color:#ff8f8f}
 form.inline{display:inline}.btns{display:flex;gap:10px;flex-wrap:wrap}.cols{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}@media(max-width:820px){.cols{grid-template-columns:1fr}}h2{margin-top:0}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
-.summary-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:24px}.summary-card{background:#0d1c31;border:1px solid #213a5c;border-radius:16px;padding:18px 20px}.summary-card span{display:block;color:#93a7c2;font-size:14px}.summary-card strong{display:block;color:#f47b20;font-size:30px;line-height:1.15;margin-top:4px}
+.summary-strip{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:24px}.summary-card{background:#0d1c31;border:1px solid #213a5c;border-radius:16px;padding:18px 20px}.summary-card span{display:block;color:#93a7c2;font-size:14px}.summary-card strong{display:block;color:#f47b20;font-size:30px;line-height:1.15;margin-top:4px}
 .tabs{display:flex;gap:10px;margin-top:24px;flex-wrap:wrap}.tabs button{background:#213a5c;color:#eef4ff}.tabs button.active{background:#f47b20;color:#fff}.badge{display:inline-block;background:#fff;color:#b3540a;border-radius:999px;padding:1px 9px;margin-left:8px;font-size:13px}.tabpane{display:none}.tabpane.on{display:block}
-.searchbox{margin:0 0 8px}.searchbox label{font-size:14px}.no-results{display:none;color:#93a7c2;padding:16px 0 4px}.result-count{color:#93a7c2;font-size:14px;margin-top:10px}.warn{color:#ffc46b;font-weight:700}.expired{color:#ff8f8f;font-weight:700}select{padding:11px;border-radius:10px;border:1px solid #335176;background:#07111f;color:#fff;font-size:15px}.months{display:flex;gap:8px;align-items:center;flex-wrap:nowrap}.months select{width:118px;flex:0 1 118px;min-width:88px;padding:10px 8px}
-.pill{display:inline-block;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:700;background:#213a5c;color:#cfe0f5;white-space:nowrap}.pill.expired{background:#8f2d2d;color:#ffd7d7}.pill.soon{background:#8a5a12;color:#ffe2ad}.pill.none{background:#1d4d33;color:#b9f0cd}
+.searchbox{margin:0 0 8px}.searchbox label{font-size:14px}.no-results{display:none;color:#93a7c2;padding:16px 0 4px}.result-count{color:#93a7c2;font-size:14px;margin-top:10px}.warn{color:#ffc46b;font-weight:700}.expired{color:#ff8f8f;font-weight:700}select{padding:11px;border-radius:10px;border:1px solid #335176;background:#07111f;color:#fff;font-size:15px}.months{display:flex;gap:8px;align-items:center;flex-wrap:nowrap}.months select{width:104px;flex:0 1 104px;min-width:84px;padding:10px 8px}
+.pill{display:inline-block;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:700;background:#213a5c;color:#cfe0f5;white-space:nowrap}.pill.expired{background:#8f2d2d;color:#ffd7d7}.pill.soon{background:#8a5a12;color:#ffe2ad}.pill.none{background:#1d4d33;color:#b9f0cd}.pill.paused{background:#334155;color:#cbd5e1}
 .crow{border-top:1px solid #213a5c;padding:10px 0}.crow:first-child{border-top:0}
 .crow-head{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;width:100%}
-.crow .acts{display:none;gap:8px;flex-wrap:nowrap;align-items:center;margin-top:10px;background:#0a1830;border:1px solid #213a5c;border-radius:12px;padding:10px}
+.crow .acts{display:none;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;background:#0a1830;border:1px solid #213a5c;border-radius:12px;padding:10px}
 .crow.open .acts{display:flex}
 .crow .acts form{display:flex;gap:8px;align-items:center;min-width:0}
-.crow .acts button{padding:10px 12px;font-size:14px;white-space:nowrap}
+.crow .acts button{padding:10px 10px;font-size:13px;white-space:nowrap}
 .crow .acts .btns{flex-wrap:nowrap;gap:8px}
 @media(max-width:400px){.crow .acts,.crow .acts form{flex-wrap:wrap}}
 button.expandable{width:100%;text-align:left;background:none;color:#eef4ff;padding:2px 0;font-weight:400;border-radius:8px}
@@ -236,7 +236,7 @@ function adminScript(clearTemporaryMsg) {
   </script>`;
 }
 
-function createAdminHandler({ listAccess, grantAccess, renewAccess, revokeAccess, getOverlay, adminSetupTokenValid, consumeAdminSetupToken, listRequests, resolveRequest }) {
+function createAdminHandler({ listAccess, grantAccess, renewAccess, pauseAccess, resumeAccess, revokeAccess, getOverlay, adminSetupTokenValid, consumeAdminSetupToken, listRequests, resolveRequest }) {
   return async function handleAdmin(req, res, url) {
     if (!url.pathname.startsWith('/admin')) return false;
     const c = config();
@@ -385,6 +385,21 @@ function createAdminHandler({ listAccess, grantAccess, renewAccess, revokeAccess
         message = entry
           ? (entry.expiresAt ? `Renovado: acceso hasta el ${new Date(entry.expiresAt).toLocaleDateString('es-CL')}.` : 'Acceso sin vencimiento.')
           : 'No se pudo renovar.';
+      } else if (action === 'pause') {
+        if (userId === c.ownerId) { ok = false; message = 'No puedes pausarte el acceso a ti misma.'; }
+        else {
+          const entry = pauseAccess ? pauseAccess(userId, session.userId) : null;
+          ok = Boolean(entry);
+          message = entry
+            ? 'Acceso pausado. Su overlay no se muestra y su vencimiento queda congelado.'
+            : 'Esa persona no tiene un acceso activo para pausar.';
+        }
+      } else if (action === 'resume') {
+        const entry = resumeAccess ? resumeAccess(userId, session.userId) : null;
+        ok = Boolean(entry);
+        message = entry
+          ? (entry.expiresAt ? `Acceso reanudado: vence el ${new Date(entry.expiresAt).toLocaleDateString('es-CL')}.` : 'Acceso reanudado, sin vencimiento.')
+          : 'Esa persona no está pausada.';
       } else if (action === 'revoke') {
         if (userId === c.ownerId) { ok = false; message = 'No puedes quitarte el acceso a ti misma.'; }
         else {
@@ -432,29 +447,46 @@ function createAdminHandler({ listAccess, grantAccess, renewAccess, revokeAccess
         const user = await discordUser(entry.userId);
         const overlay = getOverlay(entry.userId);
         const name = user ? (user.global_name || user.username) : 'Cuenta de Discord';
-        if (overlay) activeOverlays += 1;
-        const searchText = esc(`${name} ${user?.username || ''} ${entry.userId} ${overlay?.player?.label || ''}`).toLowerCase();
-        const expired = entry.status === 'expired' || (entry.expiresAt && new Date(entry.expiresAt).getTime() <= Date.now());
-        const daysLeft = entry.expiresAt ? Math.ceil((new Date(entry.expiresAt).getTime() - Date.now()) / 86400000) : null;
+        const paused = entry.status === 'paused';
+        const expired = !paused && (entry.status === 'expired' || (entry.expiresAt && new Date(entry.expiresAt).getTime() <= Date.now()));
+        if (overlay && !paused && !expired) activeOverlays += 1;
+        const searchText = esc(`${name} ${user?.username || ''} ${entry.userId} ${overlay?.player?.label || ''}${paused ? ' pausada' : ''}`).toLowerCase();
+        // Pausada: los días restantes quedan congelados desde que se pausó.
+        const frozenAt = paused && entry.pausedAt ? new Date(entry.pausedAt).getTime() : Date.now();
+        const daysLeft = entry.expiresAt ? Math.ceil((new Date(entry.expiresAt).getTime() - frozenAt) / 86400000) : null;
         const expiryDate = entry.expiresAt ? new Date(entry.expiresAt).toLocaleDateString('es-CL') : null;
         const monthsText = entry.months ? ` · ${entry.months} ${entry.months === 1 ? 'mes' : 'meses'}` : '';
         // La pastilla lleva el estado; el texto solo agrega el detalle que
         // la pastilla no muestra, para no repetir la misma información.
-        const expiryDetail = !entry.expiresAt
-          ? ''
-          : expired
-            ? ` · venció el ${expiryDate}`
-            : daysLeft <= 7
-              ? ` · hasta el ${expiryDate} (${daysLeft} ${daysLeft === 1 ? 'día' : 'días'})${monthsText}`
-              : ` · quedan ${daysLeft} días${monthsText}`;
-        const pill = expired
-          ? '<span class="pill expired">Vencida</span>'
+        const expiryDetail = paused
+          ? (entry.expiresAt
+            ? ` · quedan ${daysLeft} ${daysLeft === 1 ? 'día' : 'días'} congelados${monthsText}`
+            : ' · sin vencimiento')
           : !entry.expiresAt
-            ? '<span class="pill none">Sin vencimiento</span>'
-            : daysLeft <= 7
-              ? '<span class="pill soon">Vence pronto</span>'
-              : `<span class="pill">${expiryDate}</span>`;
-        rows.push(`<div class="crow searchable" data-search="${searchText}"><button type="button" class="expandable" aria-expanded="false" onclick="toggleCrow(this)"><span class="crow-head"><span><strong>${esc(name)}</strong><span class="muted" style="display:block">ID ${entry.userId}${overlay?.player?.label ? ` · ${esc(overlay.player.label)}` : ''} · ${overlay ? 'overlay activo' : 'sin overlay todavía'}${expiryDetail}</span></span><span class="btns">${pill}<span class="chev" aria-hidden="true">›</span></span></span></button>
+            ? ''
+            : expired
+              ? ` · venció el ${expiryDate}`
+              : daysLeft <= 7
+                ? ` · hasta el ${expiryDate} (${daysLeft} ${daysLeft === 1 ? 'día' : 'días'})${monthsText}`
+                : ` · quedan ${daysLeft} días${monthsText}`;
+        const pill = paused
+          ? '<span class="pill paused">Pausada</span>'
+          : expired
+            ? '<span class="pill expired">Vencida</span>'
+            : !entry.expiresAt
+              ? '<span class="pill none">Sin vencimiento</span>'
+              : daysLeft <= 7
+                ? '<span class="pill soon">Vence pronto</span>'
+                : `<span class="pill">${expiryDate}</span>`;
+        const overlayText = paused && overlay ? 'overlay pausado' : overlay ? 'overlay activo' : 'sin overlay todavía';
+        const pauseForm = expired ? '' : `
+          <form class="inline" method="post" action="/admin/access">
+            <input type="hidden" name="csrf" value="${csrf}">
+            <input type="hidden" name="action" value="${paused ? 'resume' : 'pause'}">
+            <input type="hidden" name="user_id" value="${entry.userId}">
+            <button class="secondary" type="submit">${paused ? 'Reanudar' : 'Pausar'}</button>
+          </form>`;
+        rows.push(`<div class="crow searchable" data-search="${searchText}"><button type="button" class="expandable" aria-expanded="false" onclick="toggleCrow(this)"><span class="crow-head"><span><strong>${esc(name)}</strong><span class="muted" style="display:block">ID ${entry.userId}${overlay?.player?.label ? ` · ${esc(overlay.player.label)}` : ''} · ${overlayText}${expiryDetail}</span></span><span class="btns">${pill}<span class="chev" aria-hidden="true">›</span></span></span></button>
           <div class="acts">
           <form class="inline months" method="post" action="/admin/access">
             <input type="hidden" name="csrf" value="${csrf}">
@@ -462,7 +494,7 @@ function createAdminHandler({ listAccess, grantAccess, renewAccess, revokeAccess
             <input type="hidden" name="user_id" value="${entry.userId}">
             ${monthsSelect()}
             <button type="submit">${expired ? 'Reactivar' : entry.expiresAt ? 'Renovar' : 'Poner vencimiento'}</button>
-          </form>
+          </form>${pauseForm}
           <form class="inline" method="post" action="/admin/access">
             <input type="hidden" name="csrf" value="${csrf}">
             <input type="hidden" name="action" value="revoke">
@@ -471,8 +503,9 @@ function createAdminHandler({ listAccess, grantAccess, renewAccess, revokeAccess
           </form></div></div>`);
       }
       const pending = [...(listRequests ? listRequests() : [])].sort((a, b) => new Date(a.requestedAt) - new Date(b.requestedAt));
-      const activeCount = allowed.filter((e) => e.status !== 'expired' && (!e.expiresAt || new Date(e.expiresAt).getTime() > Date.now())).length;
-      const expiringSoon = allowed.filter((e) => e.expiresAt && e.status !== 'expired' && new Date(e.expiresAt).getTime() > Date.now() && new Date(e.expiresAt).getTime() - Date.now() <= 7 * 86400000).length;
+      const activeCount = allowed.filter((e) => e.status !== 'expired' && e.status !== 'paused' && (!e.expiresAt || new Date(e.expiresAt).getTime() > Date.now())).length;
+      const pausedCount = allowed.filter((e) => e.status === 'paused').length;
+      const expiringSoon = allowed.filter((e) => e.expiresAt && e.status !== 'expired' && e.status !== 'paused' && new Date(e.expiresAt).getTime() > Date.now() && new Date(e.expiresAt).getTime() - Date.now() <= 7 * 86400000).length;
       const requestRows = pending.map((r) => `<div class="crow searchable" data-search="${esc(`${r.tag} ${r.userId} ${r.guildName || ''}`).toLowerCase()}"><button type="button" class="expandable" aria-expanded="false" onclick="toggleCrow(this)"><span class="crow-head"><span><strong>${esc(r.tag)}</strong><span class="muted" style="display:block">ID ${r.userId}${r.guildName ? ` · desde ${esc(r.guildName)}` : ''} · ${new Date(r.requestedAt).toLocaleString('es-CL')}</span></span><span class="btns"><span class="pill soon">Pendiente</span><span class="chev" aria-hidden="true">›</span></span></span></button>
           <div class="acts"><form class="inline" method="post" action="/admin/requests">
             <input type="hidden" name="csrf" value="${csrf}">
@@ -484,12 +517,13 @@ function createAdminHandler({ listAccess, grantAccess, renewAccess, revokeAccess
       const temporary = url.searchParams.get('tmp') === '1';
       const panel = `
         <h1>Acceso al overlay</h1>
-        <p class="sub">Solo las personas autorizadas aquí pueden activar su overlay. Quitar el acceso también borra su overlay y revoca su enlace.</p>
+        <p class="sub">Solo las personas autorizadas aquí pueden activar su overlay. Pausar apaga su overlay y congela su vencimiento sin borrarla; quitar el acceso también borra su overlay y revoca su enlace.</p>
         <p class="ok" id="admin-msg" role="status" aria-live="polite"${msg ? '' : ' hidden'}>${msg ? msg.replace(/[<>&"]/g, '') : ''}</p>
         <div class="summary-strip" aria-label="Resumen">
           <div class="summary-card"><span>Pedidos pendientes</span><strong>${pending.length}</strong></div>
           <div class="summary-card"><span>Personas autorizadas</span><strong>${activeCount}</strong></div>
           <div class="summary-card"><span>Vencen pronto</span><strong>${expiringSoon}</strong></div>
+          <div class="summary-card"><span>Pausadas</span><strong>${pausedCount}</strong></div>
           <div class="summary-card"><span>Overlays activos</span><strong>${activeOverlays}</strong></div>
         </div>
         <div class="tabs" role="tablist">

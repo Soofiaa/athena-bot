@@ -69,9 +69,13 @@ function addMonths(date, months) {
 }
 
 function accessActive(info, now = Date.now()) {
-  if (!info || info.status === 'expired') return false;
+  if (!info || info.status === 'expired' || info.status === 'paused') return false;
   if (!info.expiresAt) return true;
   return new Date(info.expiresAt).getTime() > now;
+}
+
+function isPaused(info) {
+  return Boolean(info && info.status === 'paused');
 }
 
 function hasAccess(userId) {
@@ -85,12 +89,15 @@ function grantAccess(userId, grantedBy, months = null, now = new Date()) {
   const id = String(userId);
   const existing = store.access[id];
   if (existing && accessActive(existing, now.getTime()) && months == null) return false;
-  if (existing && accessActive(existing, now.getTime()) && existing.expiresAt) {
+  if (existing && isPaused(existing) && months == null) return false;
+  if (existing && (accessActive(existing, now.getTime()) || isPaused(existing)) && (existing.expiresAt || isPaused(existing))) {
     return renewAccess(userId, months, grantedBy, now);
   }
   const entry = existing || { grantedAt: now.toISOString(), grantedBy: String(grantedBy) };
   entry.status = 'active';
   delete entry.expiredAt;
+  delete entry.pausedAt;
+  delete entry.pausedBy;
   if (months === 'none' || months === 0 || months === '0') {
     delete entry.months;
     delete entry.expiresAt;
@@ -105,15 +112,18 @@ function grantAccess(userId, grantedBy, months = null, now = new Date()) {
   return true;
 }
 
+// Renovar una cuenta pausada suma meses a su vencimiento congelado y la
+// deja pausada: solo Reanudar vuelve a encender el overlay y el reloj.
 function renewAccess(userId, months, renewedBy, now = new Date()) {
   const store = loadStore();
   const id = String(userId);
   const entry = store.access[id] || { grantedAt: now.toISOString(), grantedBy: String(renewedBy) };
+  const paused = isPaused(entry);
   if (months === 'none' || months === 0 || months === '0') {
     delete entry.months;
     delete entry.expiresAt;
     delete entry.expiryNoticeFor;
-    entry.status = 'active';
+    entry.status = paused ? 'paused' : 'active';
     entry.renewedAt = now.toISOString();
     entry.renewedBy = String(renewedBy);
     delete entry.expiredAt;
@@ -122,15 +132,51 @@ function renewAccess(userId, months, renewedBy, now = new Date()) {
     return entry;
   }
   const current = entry.expiresAt ? new Date(entry.expiresAt) : null;
-  const base = current && current.getTime() > now.getTime() ? current : now;
+  const base = current && (paused || current.getTime() > now.getTime()) ? current : now;
   entry.months = validMonths(months);
   entry.expiresAt = addMonths(base, months).toISOString();
-  entry.status = 'active';
+  entry.status = paused ? 'paused' : 'active';
   entry.renewedAt = now.toISOString();
   entry.renewedBy = String(renewedBy);
   delete entry.expiredAt;
   delete entry.expiryNoticeFor;
   store.access[id] = entry;
+  saveStore();
+  return entry;
+}
+
+// Pausar apaga el overlay sin borrar la autorización ni el historial:
+// el enlace deja de mostrar datos y el vencimiento queda congelado.
+// Al reanudar, la fecha hasta se corre todo el tiempo que estuvo pausada.
+function pauseAccess(userId, pausedBy, now = new Date()) {
+  const store = loadStore();
+  const id = String(userId);
+  const entry = store.access[id];
+  if (!entry) return null;
+  if (isPaused(entry)) return entry;
+  if (!accessActive(entry, now.getTime())) return null;
+  entry.status = 'paused';
+  entry.pausedAt = now.toISOString();
+  entry.pausedBy = String(pausedBy);
+  saveStore();
+  return entry;
+}
+
+function resumeAccess(userId, resumedBy, now = new Date()) {
+  const store = loadStore();
+  const id = String(userId);
+  const entry = store.access[id];
+  if (!entry || !isPaused(entry)) return null;
+  if (entry.expiresAt && entry.pausedAt) {
+    const pausedMs = Math.max(0, now.getTime() - new Date(entry.pausedAt).getTime());
+    entry.expiresAt = new Date(new Date(entry.expiresAt).getTime() + pausedMs).toISOString();
+    delete entry.expiryNoticeFor;
+  }
+  entry.status = 'active';
+  entry.resumedAt = now.toISOString();
+  entry.resumedBy = String(resumedBy);
+  delete entry.pausedAt;
+  delete entry.pausedBy;
   saveStore();
   return entry;
 }
@@ -142,7 +188,7 @@ async function checkExpirations({ now = new Date(), notify } = {}) {
   const result = { notified: [], expired: [] };
   let changed = false;
   for (const [userId, info] of Object.entries(store.access)) {
-    if (!info.expiresAt || info.status === 'expired') continue;
+    if (!info.expiresAt || info.status === 'expired' || isPaused(info)) continue;
     const expiresMs = new Date(info.expiresAt).getTime();
     if (expiresMs <= nowMs) {
       info.status = 'expired';
@@ -687,6 +733,8 @@ function startOverlayServer({ port = Number(process.env.OVERLAY_PORT || 8787), h
   resolveRequest,
     grantAccess,
     renewAccess,
+    pauseAccess,
+    resumeAccess,
     revokeAccess,
     getOverlay,
     adminSetupTokenValid,
@@ -754,6 +802,9 @@ module.exports = {
   hasAccess,
   grantAccess,
   renewAccess,
+  pauseAccess,
+  resumeAccess,
+  isPaused,
   checkExpirations,
   accessActive,
   addMonths,

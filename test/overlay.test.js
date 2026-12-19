@@ -313,9 +313,9 @@ test('panel sin recarga: acciones responden JSON y vista parcial', async () => {
   assert.match(full.out, /id="admin-app"/);
   // Acciones de la fila expandida en una sola línea: selector angosto,
   // botones compactos y sin salto (solo apila en pantallas muy angostas).
-  assert.match(full.out, /\.crow \.acts\{display:none;gap:8px;flex-wrap:nowrap/);
-  assert.match(full.out, /\.months select\{width:118px/);
-  assert.match(full.out, /\.crow \.acts button\{padding:10px 12px;font-size:14px;white-space:nowrap\}/);
+  assert.match(full.out, /\.crow \.acts\{display:none;gap:8px;flex-wrap:wrap/);
+  assert.match(full.out, /\.months select\{width:104px/);
+  assert.match(full.out, /\.crow \.acts button\{padding:10px 10px;font-size:13px;white-space:nowrap\}/);
   assert.match(full.out, /X-Admin-Fetch/);
   const csrf = full.out.match(/name="csrf" value="([^"]+)"/)[1];
   const partial = await call('GET', '/admin?partial=1');
@@ -371,4 +371,116 @@ test('panel: el estado de vencimiento no se repite entre texto y pastilla', asyn
   const normalDate = new Date(at(60)).toLocaleDateString('es-CL');
   assert.equal(count(new RegExp(normalDate.replace(/[-/]/g, '[-/]'), 'g')), 1);
   assert.match(out, /quedan 60 días · 3 meses/);
+});
+
+test('pausa: apaga el overlay, congela el vencimiento y reanudar corre la fecha', async () => {
+  const { grantAccess, pauseAccess, resumeAccess, renewAccess, checkExpirations, hasAccess, createOverlay, getOverlay, findByToken, listAccess } = require('../src/overlay');
+  grantAccess('pausa-1', 'owner-1', 1, new Date('2026-12-19T12:00:00Z'));
+  const record = createOverlay({ userId: 'pausa-1', player: { id: 'P-2', label: 'P#2' }, snapshot: snap({ general: {} }) });
+  assert.equal(hasAccess('pausa-1'), true);
+  assert.ok(findByToken(record.token));
+
+  const paused = pauseAccess('pausa-1', 'owner-1', new Date('2026-12-29T12:00:00Z'));
+  assert.equal(paused.status, 'paused');
+  assert.equal(hasAccess('pausa-1'), false);
+  // El enlace deja de mostrar datos, pero el overlay y el historial quedan.
+  assert.equal(findByToken(record.token), null);
+  assert.ok(getOverlay('pausa-1'));
+  // Pausar de nuevo no mueve la fecha de pausa.
+  assert.equal(pauseAccess('pausa-1', 'owner-1', new Date('2027-01-05T12:00:00Z')).pausedAt, '2026-12-29T12:00:00.000Z');
+
+  // Ni aviso ni corte mientras está pausada, aunque pase su vencimiento.
+  const avisos = [];
+  const r = await checkExpirations({ now: new Date('2027-03-01T12:00:00Z'), notify: async (x) => avisos.push(x) });
+  assert.ok(!r.expired.includes('pausa-1'));
+  assert.ok(!avisos.some((x) => x.userId === 'pausa-1'));
+  assert.equal(listAccess().find((a) => a.userId === 'pausa-1').status, 'paused');
+
+  // Reanudar 62 días después corre el vencimiento esos 62 días:
+  // 2027-01-19 + 62 días = 2027-03-22, y quedan los 21 días que faltaban.
+  const resumed = resumeAccess('pausa-1', 'owner-1', new Date('2027-03-01T12:00:00Z'));
+  assert.equal(resumed.status, 'active');
+  assert.equal(resumed.expiresAt, '2027-03-22T12:00:00.000Z');
+  assert.equal(resumed.pausedAt, undefined);
+  assert.equal(hasAccess('pausa-1'), true);
+  assert.ok(findByToken(record.token));
+  assert.equal(resumeAccess('pausa-1', 'owner-1'), null);
+
+  // Renovar pausada suma al vencimiento congelado y sigue pausada.
+  pauseAccess('pausa-1', 'owner-1', new Date('2027-03-02T12:00:00Z'));
+  const renewed = renewAccess('pausa-1', 1, 'owner-1', new Date('2027-05-01T12:00:00Z'));
+  assert.equal(renewed.status, 'paused');
+  assert.equal(renewed.expiresAt, '2027-04-22T12:00:00.000Z');
+  assert.equal(hasAccess('pausa-1'), false);
+});
+
+test('pausa sin vencimiento sigue sin vencimiento al reanudar', async () => {
+  const { grantAccess, pauseAccess, resumeAccess, checkExpirations, hasAccess, listAccess } = require('../src/overlay');
+  grantAccess('pausa-libre', 'owner-1', 'none', new Date('2026-12-19T12:00:00Z'));
+  pauseAccess('pausa-libre', 'owner-1', new Date('2026-12-20T12:00:00Z'));
+  assert.equal(hasAccess('pausa-libre'), false);
+  const r = await checkExpirations({ now: new Date('2030-01-01T00:00:00Z') });
+  assert.ok(!r.expired.includes('pausa-libre'));
+  const resumed = resumeAccess('pausa-libre', 'owner-1', new Date('2027-06-01T12:00:00Z'));
+  assert.equal(resumed.expiresAt, undefined);
+  assert.equal(hasAccess('pausa-libre'), true);
+  assert.equal(listAccess().find((a) => a.userId === 'pausa-libre').status, 'active');
+  // No se pausa a quien no tiene acceso ni a una vencida.
+  assert.equal(pauseAccess('nadie-1', 'owner-1'), null);
+});
+
+test('panel: fila pausada con pastilla, Reanudar y conteo aparte', async () => {
+  process.env.CLIENT_ID = '123456789012345678';
+  process.env.DISCORD_CLIENT_SECRET = 'secreto-de-prueba';
+  process.env.ADMIN_SESSION_SECRET = 'secreto-de-prueba';
+  process.env.ADMIN_REDIRECT_URI = 'https://example.test/admin/callback';
+  delete process.env.DISCORD_TOKEN;
+  delete require.cache[require.resolve('../src/admin')];
+  const { createAdminHandler, makeSession } = require('../src/admin');
+  const day = 86400000;
+  const calls = [];
+  const handler = createAdminHandler({
+    listAccess: () => [
+      { userId: '555555555555555555', status: 'paused', pausedAt: new Date(Date.now() - 10 * day).toISOString(), expiresAt: new Date(Date.now() - 1 * day).toISOString(), months: 1 },
+      { userId: '666666666666666666', expiresAt: new Date(Date.now() + 30 * day).toISOString(), months: 1 },
+    ],
+    grantAccess: () => true,
+    renewAccess: () => ({ expiresAt: null }),
+    pauseAccess: (id) => { calls.push(['pause', id]); return { status: 'paused' }; },
+    resumeAccess: (id) => { calls.push(['resume', id]); return { status: 'active', expiresAt: null }; },
+    revokeAccess: () => ({ hadAccess: true, hadOverlay: false }),
+    getOverlay: () => ({ player: { label: 'P#2' } }),
+    listRequests: () => [],
+    resolveRequest: () => null,
+  });
+  const cookie = `athena_admin=${encodeURIComponent(makeSession(process.env.OVERLAY_OWNER_ID))}`;
+  async function call(method, path, body, headers = {}) {
+    let out = '';
+    let status = 0;
+    const req = { method, headers: { cookie, ...headers }, async *[Symbol.asyncIterator]() { if (body) yield Buffer.from(body); } };
+    const res = { writeHead(code) { status = code; }, end(chunk) { out = chunk || ''; } };
+    await handler(req, res, new URL(`https://example.test${path}`));
+    return { status, out };
+  }
+  const page = await call('GET', '/admin?partial=1');
+  assert.match(page.out, /<span class="pill paused">Pausada<\/span>/);
+  assert.match(page.out, /overlay pausado/);
+  // Días congelados: vencía 9 días después de pausar, no «vencida».
+  assert.match(page.out, /quedan 9 días congelados/);
+  assert.doesNotMatch(page.out, />Vencida</);
+  assert.match(page.out, /name="action" value="resume"/);
+  assert.match(page.out, />Reanudar</);
+  assert.match(page.out, /name="action" value="pause"/);
+  assert.match(page.out, />Pausar</);
+  assert.match(page.out, /<span>Pausadas<\/span><strong>1<\/strong>/);
+  // La pausada no cuenta como autorizada activa ni overlay activo.
+  assert.match(page.out, /<span>Personas autorizadas<\/span><strong>1<\/strong>/);
+  assert.match(page.out, /<span>Overlays activos<\/span><strong>1<\/strong>/);
+  const csrf = page.out.match(/name="csrf" value="([^"]+)"/)[1];
+  const post = await call('POST', '/admin/access',
+    new URLSearchParams({ csrf, action: 'resume', user_id: '555555555555555555' }).toString(),
+    { 'x-admin-fetch': '1' });
+  assert.equal(post.status, 200);
+  assert.equal(JSON.parse(post.out).ok, true);
+  assert.deepEqual(calls, [['resume', '555555555555555555']]);
 });
