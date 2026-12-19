@@ -25,9 +25,10 @@ function loadState() {
       languages: data.languages && typeof data.languages === 'object' ? data.languages : {},
       guilds: data.guilds && typeof data.guilds === 'object' ? data.guilds : {},
       players: data.players && typeof data.players === 'object' ? data.players : {},
+      welcomed: Array.isArray(data.welcomed) ? data.welcomed : [],
     };
   } catch {
-    return { seen: [], shop: null, news: null, languages: {}, guilds: {}, players: {} };
+    return { seen: [], shop: null, news: null, languages: {}, guilds: {}, players: {}, welcomed: [] };
   }
 }
 
@@ -40,6 +41,7 @@ function saveState(state) {
     languages: state.languages || {},
     guilds: state.guilds || {},
     players: state.players || {},
+    welcomed: state.welcomed || [],
   };
   fs.writeFileSync(STATE_FILE, JSON.stringify(out, null, 2));
 }
@@ -100,7 +102,19 @@ function deleteGuild(guildId) {
   const state = loadState();
   const languages = { ...state.languages }; delete languages[guildId];
   const guilds = { ...state.guilds }; delete guilds[guildId];
-  saveState({ ...state, languages, guilds });
+  const welcomed = (state.welcomed || []).filter((id) => id !== guildId);
+  saveState({ ...state, languages, guilds, welcomed });
+}
+
+// Presentación de bienvenida: una sola vez por servidor.
+function alreadyWelcomed(guildId) {
+  return (loadState().welcomed || []).includes(guildId);
+}
+
+function markWelcomed(guildId) {
+  const state = loadState();
+  if ((state.welcomed || []).includes(guildId)) return;
+  saveState({ ...state, welcomed: [...(state.welcomed || []), guildId] });
 }
 
 module.exports = {
@@ -113,4 +127,4 @@ module.exports = {
   configuredGuilds,
   getLinkedPlayer,
   setLinkedPlayer,
-  DEFAULT_LANG, deleteGuild };
+  DEFAULT_LANG, deleteGuild, alreadyWelcomed, markWelcomed };

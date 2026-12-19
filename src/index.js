@@ -12,12 +12,11 @@ const {
   ComponentType,
 } = require('discord.js');
 const { fetchPatches, patchNotesUrl } = require('./patches');
-const { loadState, saveState, getLang, configuredGuilds, getGuildConfig, deleteGuild } = require('./state');
+const { loadState, saveState, getLang, configuredGuilds, getGuildConfig, deleteGuild, alreadyWelcomed, markWelcomed } = require('./state');
 const { fetchShop, formatPrice, SHOP_URL, OFFICIAL_SHOP_URL } = require('./shop');
 const { onStatusChange } = require('./api');
 const { fetchNews, isSeasonNews } = require('./news');
 const { tx, numberLocale } = require('./locale');
-const { startOverlayServer, refreshAll } = require('./overlay');
 
 const NEWS_INTERVAL_MS = 6 * 60 * 60 * 1000; // las temporadas no cambian cada 30 min: revisar cada 6 h
 
@@ -291,14 +290,19 @@ onStatusChange(async ({ down }) => {
 
 // Al entrar en un servidor nuevo, se presenta en su canal de sistema (o el primero donde pueda escribir)
 client.on(Events.GuildDelete, (guild) => { try { deleteGuild(guild.id); } catch {} });
-client.on(Events.GuildCreate, async (guild) => {
+async function presentarse(guild) {
   try {
     const channel = guild.systemChannel || guild.channels.cache.find((c) => c.isTextBased() && c.permissionsFor(guild.members.me)?.has('SendMessages'));
-    if (channel) await channel.send(tx(getLang(guild.id)).welcome);
+    if (channel) {
+      await channel.send(tx(getLang(guild.id)).welcome);
+      markWelcomed(guild.id);
+    }
   } catch (err) {
     console.error('No pude enviar la bienvenida:', err.message);
   }
-});
+}
+
+client.on(Events.GuildCreate, presentarse);
 
 // Latido para el healthcheck de Docker/Uptime Kuma: mientras Athena esté conectada a
 // Discord escribe data/heartbeat.json cada minuto. Si el proceso se pega o se desconecta,
@@ -317,8 +321,12 @@ function writeHeartbeat() {
   }
 }
 
-client.once(Events.ClientReady, (c) => {
+client.once(Events.ClientReady, async (c) => {
   console.log(`Conectado como ${c.user.tag}`);
+  // Presentarse una sola vez también en los servidores donde ya estaba.
+  for (const guild of c.guilds.cache.values()) {
+    if (!alreadyWelcomed(guild.id)) await presentarse(guild);
+  }
   writeHeartbeat();
   setInterval(writeHeartbeat, 60 * 1000);
   checkPatches();
@@ -327,29 +335,13 @@ client.once(Events.ClientReady, (c) => {
   setInterval(checkPatches, INTERVAL_MS);
   setInterval(checkShop, INTERVAL_MS);
   setInterval(checkSeasons, NEWS_INTERVAL_MS);
-  // Overlay OBS: servidor web privado + lectura periódica de perfiles.
-  // Si una lectura falla, el widget conserva el último dato y el aviso
-  // llega por mensaje directo a la persona, no al stream.
-  startOverlayServer({
-    onFailure: async (record) => {
-      const user = await client.users.fetch(record.userId).catch(() => null);
-      if (user) {
-        await user.send('⚠️ Athena no pudo actualizar tu overlay de OBS. El widget sigue mostrando el último dato conocido; revisa que tu perfil de Overwatch siga público.').catch(() => {});
-      }
-    },
-  });
-  refreshAll().catch((err) => console.error('Error actualizando overlays:', err.message));
-  setInterval(
-    () => refreshAll().catch((err) => console.error('Error actualizando overlays:', err.message)),
-    Number(process.env.OVERLAY_REFRESH_MINUTES || 10) * 60 * 1000
-  );
 });
 
 const commands = new Map(require('./commands').map((c) => [c.data.name, c]));
 
 // Cooldown por usuario y comando, para que nadie sature el bot ni las fuentes externas.
 // Los comandos que descargan páginas o consultan perfiles esperan más que los livianos.
-const HEAVY_COMMANDS = new Set(['parche', 'tienda', 'cambios', 'perfil', 'rangos', 'comparar', 'meta', 'vincular', 'overlay']);
+const HEAVY_COMMANDS = new Set(['parche', 'tienda', 'cambios', 'perfil', 'rangos', 'comparar', 'meta', 'vincular']);
 const cooldowns = new Map();
 
 function cooldownLeft(userId, commandName) {
