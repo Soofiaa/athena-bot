@@ -47,6 +47,34 @@ async function sendSensitive(interaction, content) {
   }
 }
 
+// Guía corta que llega por DM al activar: enlace + cómo dejarlo en el stream.
+function activationGuide(label, url) {
+  return [
+    `✅ **Overlay activado para ${label}**`,
+    '',
+    `🔗 Tu enlace privado: ${url}`,
+    'No lo compartas: quien tenga el enlace puede ver tu widget.',
+    '',
+    '**Para ponerlo en tu stream (OBS)**',
+    '1. En Fuentes presiona **+** → **Navegador**.',
+    '2. Pega tu enlace privado en URL.',
+    '3. Ancho **472**, alto **112**. Acepta.',
+    '4. Muévelo a una esquina donde no tape el juego. El fondo es transparente.',
+    '',
+    '**Cómo se actualiza**',
+    '• Tu rango y la barra de temporada salen de tu perfil público de Overwatch: déjalo en público.',
+    '• Las últimas 10 partidas parten vacías y se llenan solas con tus competitivas, con unos minutos de retraso.',
+    '• ¿Quieres que una partida aparezca al instante? Usa `/overlay registrar`.',
+    '• La franja alterna sola entre tus últimas 10 y tu récord de temporada.',
+    '',
+    '**Comandos útiles**',
+    '• `/overlay rol` — cambia el rol del emblema o vuelve al automático.',
+    '• `/overlay estado` — revisa cómo va tu overlay.',
+    '• `/overlay enlace` — te reenvío tu enlace por aquí.',
+    '• `/overlay revocar` — borra tu overlay y mata el enlace.',
+  ].join('\n');
+}
+
 async function resolveHero(input) {
   if (!input) return null;
   const heroes = await getHeroes('es');
@@ -206,12 +234,7 @@ module.exports = {
           role: interaction.options.getString('rol') || 'support',
           snapshot,
         });
-        const dmContent = [
-          `✅ Overlay activado para **${player.label}**.`,
-          `Enlace privado para OBS: ${overlayUrl(created)}`,
-          'Pégalo como fuente de navegador (472 × 112). No lo compartas: quien tenga el enlace puede ver el widget.',
-          'La barra cuenta la temporada completa. Las últimas 10 parten vacías y se llenan a medida que Athena detecta partidas; también puedes registrarlas al instante con `/overlay registrar`.',
-        ].join('\n');
+        const dmContent = activationGuide(player.label, overlayUrl(created));
         const sent = await sendSensitive(interaction, dmContent);
         await interaction.editReply(sent
           ? `✅ Overlay activado para **${player.label}**. Te mandé tu enlace privado por mensaje privado.`
@@ -309,3 +332,4 @@ module.exports = {
 };
 
 module.exports.sendSensitive = sendSensitive;
+module.exports.activationGuide = activationGuide;
