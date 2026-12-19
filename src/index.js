@@ -67,10 +67,15 @@ if (!DISCORD_TOKEN || !CHANNEL_ID) {
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
 function patchEmbed(patch, lang = 'es') {
+  // Si Blizzard aún no traduce el parche en la página en español, se avisa
+  // igual pero con una nota honesta al principio de la tarjeta.
+  const description = patch.untranslated
+    ? `${tx(lang).patchUntranslated}\n\n${patch.description}`
+    : patch.description;
   return new EmbedBuilder()
     .setTitle(patch.title.slice(0, 256))
     .setURL(patch.url)
-    .setDescription(patch.description)
+    .setDescription(description)
     .setColor(0xf99e1a)
     .setFooter({ text: `${patch.date} • ${tx(lang).sourceBlizzard}` });
 }
@@ -123,23 +128,29 @@ async function checkPatches() {
 
     // Primera ejecución: guarda los parches actuales sin publicarlos para no llenar el canal.
     if (state.seen.length === 0) {
-      saveState({ ...state, seen: patches.map((patch) => patch.id) });
+      saveState({ ...state, seen: patches.map((patch) => patch.key) });
       console.log(`Primera ejecución: ${patches.length} parches registrados, ninguno enviado.`);
       return;
     }
 
     const seen = new Set(state.seen);
-    const nuevos = patches.filter((patch) => !seen.has(patch.id)).reverse(); // del más antiguo al más nuevo
+    // Compatibilidad: los avisos antiguos guardaron solo el id; ese id ya
+    // enviado cuenta como visto para todas sus entradas, sin reenviar nada.
+    // Las entradas nuevas se deduplican por clave única (id + tipo), para
+    // que dos entradas con el mismo id no se tapen entre sí.
+    const nuevos = patches
+      .filter((patch) => !seen.has(patch.key) && !seen.has(patch.id))
+      .reverse(); // del más antiguo al más nuevo
     if (nuevos.length === 0) return;
 
     for (const patch of nuevos) {
       await sendToTargets(targets, (target) => {
-        const localized = byLang[target.lang].find((candidate) => candidate.id === patch.id) || patch;
+        const localized = byLang[target.lang].find((candidate) => candidate.key === patch.key) || patch;
         return { embeds: [patchEmbed(localized, target.lang)] };
       });
       // Guarda después de cada envío para no repetir si falla a mitad
       const current = loadState();
-      saveState({ ...current, seen: [...current.seen, patch.id] });
+      saveState({ ...current, seen: [...current.seen, patch.key] });
       console.log(`Parche enviado: ${patch.title}`);
     }
   } catch (err) {

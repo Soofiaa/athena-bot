@@ -32,10 +32,80 @@ async function loadPatchPage(lang) {
   return cheerio.load(html);
 }
 
-// Devuelve los parches en el idioma pedido, del más nuevo al más antiguo.
-async function fetchPatches(lang = 'es') {
+// --- Detección de parche sin traducir en la página es-mx ---
+// Blizzard a veces publica el parche nuevo en inglés dentro de la página en
+// español y lo traduce después. Se detecta por frases típicas de cada idioma
+// en título y contenido (no por nombres de héroe/habilidad, que van en inglés
+// en ambas versiones). El título pesa más que el contenido.
+const EN_MARKERS = [
+  'patch notes', 'hero updates', 'general updates', 'bug fixes', 'bug fix update',
+  'hotfix update', 'developer comments', 'base health', 'health reduced',
+  'health increased', 'damage reduced', 'damage increased', 'reduced from',
+  'increased from', 'cooldown reduced', 'cooldown increased', 'now deals',
+  'no longer', 'technical test', 'about this', 'happy holidays', 'thank you',
+];
+const ES_MARKERS = [
+  'notas del parche', 'actualizacion de', 'correccion de errores',
+  'actualizaciones de heroes', 'comentarios de los desarrolladores',
+  'se redujo', 'se aumento', 'se corrigio', 'felices fiestas', 'gracias por',
+  'temporada', 'habilidades', 'dano', 'prueba tecnica',
+];
+
+const normalizeText = (s) =>
+  String(s || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+function markerScore(text, markers) {
+  const normalized = normalizeText(text);
+  return markers.filter((marker) => normalized.includes(marker)).length;
+}
+
+// true si el parche pedido en español viene en inglés (Blizzard aún no lo traduce).
+function isUntranslated(title, description) {
+  const enScore = markerScore(title, EN_MARKERS) * 3 + markerScore(description, EN_MARKERS);
+  const esScore = markerScore(title, ES_MARKERS) * 3 + markerScore(description, ES_MARKERS);
+  return enScore >= 3 && enScore > esScore;
+}
+
+// Tipo de entrada, estable entre idiomas, para distinguir entradas que
+// comparten id (p. ej. el 2026-12-17 hay una prueba técnica y el parche
+// normal con el mismo id). Sin esto, una tapa a la otra en la deduplicación.
+function patchKind(title) {
+  const normalized = normalizeText(title);
+  if (/technical test|prueba tecnica/.test(normalized)) return 'technical';
+  if (/retail|patch notes|notas del parche/.test(normalized)) return 'retail';
+  return 'other';
+}
+
+// Clave única por entrada: id + tipo. Si aun así hay repetidas del mismo
+// tipo e id, se numeran por orden de aparición.
+function assignPatchKeys(patches) {
+  const counts = {};
+  for (const patch of patches) {
+    const base = `${patch.id}:${patchKind(patch.title)}`;
+    counts[base] = (counts[base] || 0) + 1;
+    patch.key = counts[base] > 1 ? `${base}-${counts[base]}` : base;
+  }
+  // La primera de un grupo repetido también lleva número, para que su clave
+  // no cambie si después aparece otra entrada igual.
+  const totals = { ...counts };
+  const seenCount = {};
+  for (const patch of patches) {
+    const base = `${patch.id}:${patchKind(patch.title)}`;
+    if (totals[base] > 1) {
+      seenCount[base] = (seenCount[base] || 0) + 1;
+      patch.key = `${base}-${seenCount[base]}`;
+    }
+  }
+  return patches;
+}
+
+// Parsea la página de notas ya descargada.
+function parsePatches(html, lang = 'es') {
   const url = patchNotesUrl(lang);
-  const $ = await loadPatchPage(lang);
+  const $ = cheerio.load(html);
   const patches = [];
 
   $('div.PatchNotes-patch').each((_, el) => {
@@ -44,17 +114,25 @@ async function fetchPatches(lang = 'es') {
 
     const title = $(el).find('h3.PatchNotes-patchTitle').first().text().trim();
     const date = $(el).find('.PatchNotes-date').first().text().trim();
+    const description = buildDescription($, el, lang);
 
     patches.push({
       id,
       title: title || (lang === 'en' ? `Overwatch Patch Notes – ${date}` : `Notas del parche de Overwatch – ${date}`),
       date,
       url: `${url}#${id}`,
-      description: buildDescription($, el, lang),
+      description,
+      untranslated: lang !== 'en' && isUntranslated(title, description),
     });
   });
 
-  return patches;
+  return assignPatchKeys(patches);
+}
+
+// Devuelve los parches en el idioma pedido, del más nuevo al más antiguo.
+async function fetchPatches(lang = 'es') {
+  const $ = await loadPatchPage(lang);
+  return parsePatches($.html(), lang);
 }
 
 // Resume el contenido del parche: nombres de sección, héroes, habilidades y cambios.
@@ -163,4 +241,4 @@ async function fetchHeroChanges(lang, heroName) {
   return null;
 }
 
-module.exports = { fetchPatches, fetchHeroChanges, patchNotesUrl, PATCH_NOTES_URL: PATCH_NOTES_URLS.es };
+module.exports = { fetchPatches, fetchHeroChanges, parsePatches, isUntranslated, patchNotesUrl, PATCH_NOTES_URL: PATCH_NOTES_URLS.es };
