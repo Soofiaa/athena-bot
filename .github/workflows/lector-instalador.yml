@@ -1,0 +1,76 @@
+name: Lector de Athena (instalador Windows)
+
+# Compila el lector en un runner Windows de GitHub y deja el instalador
+# como artefacto (listo para enviar a SignPath) y como release.
+# Sofia: este archivo va en .github/workflows/lector-instalador.yml
+# Se sube una sola vez desde la web de GitHub.
+on:
+  push:
+    tags:
+      - "lector-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  compilar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias
+        run: pip install -r lector/requirements.txt pyinstaller
+      - name: Ícono de Athena
+        shell: pwsh
+        run: |
+          [IO.File]::WriteAllBytes("lector/athena.ico", [Convert]::FromBase64String((Get-Content lector/athena.ico.b64 -Raw)))
+      # Los retratos NO se empaquetan en el instalador (arte de Blizzard
+      # fuera del paquete firmado): el lector los descarga en su primer
+      # arranque. Este paso los baja solo para la autoprueba del detector.
+      - name: Bajar retratos para la autoprueba del detector
+        run: python lector/descargar_plantillas.py lector/plantillas
+      - name: Probar el detector
+        working-directory: lector
+        run: python prueba_detector.py plantillas
+      - name: Compilar el programa
+        working-directory: lector
+        run: >
+          pyinstaller --noconfirm --onefile --windowed
+          --name Athena-Lector
+          --icon athena.ico
+          --version-file version_info.txt
+          lector.py
+      - name: Armar el instalador de un clic
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          Copy-Item lector/dist/Athena-Lector.exe lector/Athena-Lector.exe
+          & "C:\Program Files (x86)\NSIS\makensis.exe" lector/instalador.nsi
+          Get-Item lector/Athena-Lector-Setup.exe
+          Get-FileHash lector/Athena-Lector-Setup.exe -Algorithm SHA256
+      # Artefacto: esto es lo que SignPath toma para firmar.
+      - name: Subir artefacto para firma
+        uses: actions/upload-artifact@v4
+        with:
+          name: Athena-Lector-Setup
+          path: lector/Athena-Lector-Setup.exe
+      - name: Publicar la descarga
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Athena Lector ${{ github.ref_name }}
+          body: |
+            Lector opcional para el overlay de Athena: tu insignia sigue tu rol en vivo, automático en cada partida.
+
+            1. Descarga Athena-Lector-Setup.exe y ábrelo con doble clic.
+            2. Si Windows avisa de un editor desconocido: Más información → Ejecutar de todas formas.
+            3. El lector muestra un código: en Discord usa /overlay lector, elige «Vincular con código» y pégalo.
+            4. Listo: parte con Windows y funciona solo. Puedes cerrar su ventana: queda abierto en la barra de tareas de Windows.
+
+            Optional reader for the Athena overlay: your badge follows your role live, automatically in every match. Download, double-click, and if Windows warns about an unknown publisher choose More info → Run anyway. Then link it in Discord with /overlay reader using the code it shows.
+
+            Code signing policy: https://soofiaa.github.io/athena-bot/manual.html
+          files: lector/Athena-Lector-Setup.exe
