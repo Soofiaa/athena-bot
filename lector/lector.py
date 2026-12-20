@@ -56,7 +56,7 @@ TEXTOS = {
         "salir": "Salir",
         "mostrar": "Mostrar",
         "revocado": "Tu acceso al overlay venció o fue apagado. Si renuevas, vincula de nuevo con el código nuevo.",
-        "privacidad": "Solo mira la esquina del retrato de tu héroe y avisa héroe y rol. Ninguna captura sale de tu PC.",
+        "privacidad": "Solo mira la esquina del retrato de tu héroe y avisa héroe y rol. No manda capturas, no graba tu pantalla, no lee tus archivos ni toca el juego. Código abierto en GitHub (Athena, carpeta lector).",
     },
     "en": {
         "titulo": "Athena · Live role reader",
@@ -82,7 +82,7 @@ TEXTOS = {
         "salir": "Quit",
         "mostrar": "Show",
         "revocado": "Your overlay access expired or was turned off. If you renew, link again with the new code.",
-        "privacidad": "It only looks at your hero portrait corner and reports hero and role. No screenshots leave your PC.",
+        "privacidad": "It only looks at your hero portrait corner and reports hero and role. No screenshots, no screen recording, no file reading, and it does not touch the game. Open code on GitHub (Athena, lector folder).",
     },
 }
 

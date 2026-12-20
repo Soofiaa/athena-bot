@@ -346,7 +346,7 @@ module.exports = {
           '3. The reader opens and shows a code. In Discord use `/overlay lector`, pick **Link with code** and paste it.',
           '4. Done: it starts with Windows and works by itself in every match.',
           '',
-          'To turn it off: `/overlay lector` → **Turn the reader off**, or uninstall it from Windows Settings. Your overlay keeps working either way.',
+          '**Is it safe?** Is it safe? Download it only from the link Athena sends you by private message when you use `/overlay lector`; if someone sends you another link or a file with the same name, do not open it, it is not ours. It only looks at the corner of your screen where your hero portrait is, on your own PC: it sends no screenshots, does not record your screen and does not read your files. It does not touch the game: it does not read its memory, press keys or click, and gives you no advantage in a match; it only tells Athena your hero and your role. Its code is open on GitHub, in the Athena repository, lector folder. Windows may warn "Windows protected your PC" because the program is new and has no digital signature yet; that does not mean it has a virus. You can turn it off with `/overlay lector` → Turn the reader off and uninstall it from Windows Settings; without the reader, your overlay keeps working with the usual delay.',
         ].join('\n')
         : [
           '🎯 **Lector de Athena: tu insignia sigue tu rol en vivo** (opcional)',
@@ -361,7 +361,7 @@ module.exports = {
           '3. El lector se abre y muestra un código. En Discord usa `/overlay lector`, elige **Vincular con código** y pégalo.',
           '4. Listo: parte con Windows y funciona solo en cada partida.',
           '',
-          'Para apagarlo: `/overlay lector` → **Apagar el lector**, o desinstálalo desde la Configuración de Windows. Tu overlay sigue funcionando igual.',
+          '**¿Es seguro?** ¿Es seguro? Descárgalo solo desde el enlace que Athena te manda por mensaje privado al usar `/overlay lector`; si alguien te pasa otro enlace o archivo con el mismo nombre, no lo abras, no es el nuestro. Solo mira la esquina de tu pantalla donde está el retrato de tu héroe, en tu propio PC: no manda capturas, no graba tu pantalla y no lee tus archivos. No toca el juego: no lee su memoria, no aprieta teclas ni clics, no te da ninguna ventaja en partida; solo avisa a Athena tu héroe y tu rol. Su código está abierto en GitHub, en el repositorio de Athena, carpeta lector. Windows puede avisar «Windows protegió tu PC» porque el programa es nuevo y aún no tiene firma digital; no significa que tenga un virus. Puedes apagarlo con `/overlay lector` → Apagar el lector y desinstalarlo desde Configuración de Windows; sin el lector, tu overlay sigue funcionando con el retraso normal.',
         ].join('\n');
       const sent = await sendSensitive(interaction, content);
       await interaction.reply({
