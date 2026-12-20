@@ -929,6 +929,28 @@ function startOverlayServer({ port = Number(process.env.OVERLAY_PORT || 8787), h
       return;
     }
 
+    // Descarga pública del instalador del lector. El programa solo no
+    // sirve de nada sin vincularlo con una cuenta autorizada, así que
+    // el archivo puede ser público como cualquier descarga.
+    if (url.pathname === '/lector/descargar' && req.method === 'GET') {
+      const installer = process.env.LECTOR_INSTALLER_FILE
+        || path.join(path.dirname(DATA_FILE), 'Athena-Lector-Setup.exe');
+      fs.readFile(installer, (err, data) => {
+        if (err) {
+          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('Instalador no disponible todavía');
+          return;
+        }
+        res.writeHead(200, {
+          'Content-Type': 'application/octet-stream',
+          'Content-Disposition': 'attachment; filename="Athena-Lector-Setup.exe"',
+          'Content-Length': data.length,
+        });
+        res.end(data);
+      });
+      return;
+    }
+
     const lectorMatch = url.pathname.match(/^\/lector\/([^/]+)$/);
     if (lectorMatch) {
       if (req.method !== 'POST') {

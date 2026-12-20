@@ -49,6 +49,8 @@ Con el lector, la insignia cambia sola mientras juegas.
   el programa también los actualiza solo una vez por semana, así un
   héroe nuevo aparece sin reinstalar.
 - `prueba_detector.py` — autoprueba con pantallas sintéticas.
-- `instalador.nsi` + `.github/workflows/lector-instalador.yml` —
-  compila el `.exe` con PyInstaller y el instalador con NSIS en un
-  runner Windows de GitHub Actions y lo publica como release.
+- `instalador.nsi` — instalador NSIS por usuario. El `.exe` se compila
+  con PyInstaller y Athena sirve la descarga en `/lector/descargar`.
+  El workflow de GitHub Actions para automatizar la compilación quedó
+  preparado pero no subido: la integración de GitHub no tiene permiso
+  de workflows, así que hay que agregarlo una vez desde la web.

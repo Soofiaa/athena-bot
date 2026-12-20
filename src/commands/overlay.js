@@ -319,8 +319,9 @@ module.exports = {
         });
         return;
       }
+      const publicBase = (process.env.OVERLAY_PUBLIC_URL || '').replace(/\/$/, '');
       const downloadUrl = process.env.LECTOR_DOWNLOAD_URL
-        || 'https://github.com/Soofiaa/athena-bot/releases/latest/download/Athena-Lector-Setup.exe';
+        || (publicBase ? `${publicBase}/lector/descargar` : '/lector/descargar');
       const content = en
         ? [
           '🎯 **Athena reader: your badge follows your role live** (optional)',
