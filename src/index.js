@@ -383,8 +383,8 @@ client.once(Events.ClientReady, async (c) => {
       if (!user) return;
       const fecha = new Date(expiresAt).toLocaleDateString(lang === 'en' ? 'en-US' : 'es-CL', { timeZone: 'America/Santiago' });
       const texto = lang === 'en'
-        ? `Hi! Your Athena OBS overlay access expires on ${fecha}. To renew, pay 2,990 Chilean pesos (CLP) per month via PayPal (https://www.paypal.com/paypalme/sofiamenzeldev) and write your Discord name in the payment note. If it expires, the overlay link stops working until it is renewed.`
-        : `¡Hola! Tu acceso al overlay de OBS de Athena vence el ${fecha}. Para renovar, paga $2.990 pesos chilenos (CLP) por mes por PayPal (https://www.paypal.com/paypalme/sofiamenzeldev) y escribe tu nombre de Discord en la nota del pago. Si vence, el enlace del overlay deja de funcionar hasta renovarlo.`;
+        ? `Hi! Your Athena OBS overlay access expires on ${fecha}. To renew, pay US$3 per month via PayPal (https://www.paypal.com/paypalme/sofiamenzeldev) and write your Discord name in the payment note. If it expires, the overlay link stops working until it is renewed.`
+        : `¡Hola! Tu acceso al overlay de OBS de Athena vence el ${fecha}. Para renovar, paga US$3 por mes por PayPal (https://www.paypal.com/paypalme/sofiamenzeldev) y escribe tu nombre de Discord en la nota del pago. Si vence, el enlace del overlay deja de funcionar hasta renovarlo.`;
       await user.send(texto).catch(() => {});
     },
   }).catch((err) => console.error('Error revisando vencimientos:', err.message));
