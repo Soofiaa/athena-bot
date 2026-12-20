@@ -25,11 +25,11 @@ from pathlib import Path
 
 from PIL import ImageGrab
 
-from detector import Deteccion, Estabilizador, buscar_zona, cargar_plantillas, detectar
+from detector import Deteccion, Estabilizador, buscar_zona, cargar_plantillas, detectar_recorte
 
 SERVIDOR = "https://hpprodesk.tail0d9c6c.ts.net"
 ROLES_ATHENA = {"tanque": "tank", "dano": "damage", "apoyo": "support"}
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 # Logo real de Athena (64 px), incrustado para no depender de archivos.
 LOGO_PNG_B64 = (
@@ -259,6 +259,49 @@ def actualizar_plantillas(destino: Path) -> None:
         pass  # con las plantillas incluidas alcanza para seguir
 
 
+def overwatch_en_primer_plano(pid_conocido: int | None) -> tuple[bool, int | None]:
+    """¿Overwatch es la ventana activa? Solo mira el nombre del proceso
+    de la ventana en primer plano (sin tocar el juego). Si algo falla,
+    devuelve True: ante la duda se detecta como siempre, nunca se deja
+    de detectar por un error de esta comprobación."""
+    try:
+        user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        ventana = user32.GetForegroundWindow()
+        if not ventana:
+            return True, pid_conocido
+        pid = ctypes.c_ulong(0)
+        user32.GetWindowThreadProcessId(ventana, ctypes.byref(pid))
+        if pid_conocido is not None and pid.value == pid_conocido:
+            return True, pid_conocido
+        proceso = kernel32.OpenProcess(0x1000, False, pid.value)  # QUERY_LIMITED
+        if not proceso:
+            return True, pid_conocido
+        try:
+            ruta = ctypes.create_unicode_buffer(512)
+            largo = ctypes.c_ulong(512)
+            if not kernel32.QueryFullProcessImageNameW(
+                    proceso, 0, ruta, ctypes.byref(largo)):
+                return True, pid_conocido
+        finally:
+            kernel32.CloseHandle(proceso)
+        if os.path.basename(ruta.value).lower() == "overwatch.exe":
+            return True, pid.value
+        return False, pid_conocido
+    except Exception:
+        return True, pid_conocido
+
+
+def pantalla_virtual() -> tuple[int, int, int, int] | None:
+    """Origen y tamaño de la pantalla virtual (todos los monitores)."""
+    try:
+        user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+        return (user32.GetSystemMetrics(76), user32.GetSystemMetrics(77),
+                user32.GetSystemMetrics(78), user32.GetSystemMetrics(79))
+    except Exception:
+        return None
+
+
 class Lector:
     def __init__(self) -> None:
         import tkinter as tk
@@ -277,6 +320,9 @@ class Lector:
         self.sin_detectar = 0
         self.rechazos_seguidos = 0
         self.ultima_busqueda = 0.0
+        self.espera_busqueda = 5.0  # backoff: 5, 10, 20, 30 s máx.
+        self.intervalo = 1.0  # segundos entre lecturas, adaptativo
+        self._pid_overwatch: int | None = None
         self.plantillas = None
         self._cargar_plantillas()
 
@@ -524,39 +570,71 @@ class Lector:
         self._guardar_config()
 
     def _ciclo(self) -> None:
+        # Frecuencia adaptativa para no entorpecer el gameplay:
+        # en partida con el rol fijado se mira cada 2 s (el rol ya es
+        # correcto; un cambio de héroe del mismo rol se nota en ≤4 s),
+        # buscando o con candidata nueva cada 1 s, y sin Overwatch en
+        # primer plano no se captura nada y se revisa cada 3 s.
+        espera_ms = 1000
         try:
             if self.config.get("clave") and not self.pausado and self.plantillas:
-                self._detectar_una_vez()
+                en_juego, self._pid_overwatch = overwatch_en_primer_plano(
+                    self._pid_overwatch)
+                if en_juego:
+                    espera_ms = int(self._detectar_una_vez() * 1000)
+                else:
+                    espera_ms = 3000
         except Exception:
             pass  # un error de lectura no bota el programa
-        self.ventana.after(1000, self._ciclo)
+        self.ventana.after(espera_ms, self._ciclo)
 
-    def _detectar_una_vez(self) -> None:
-        captura = ImageGrab.grab().convert("RGB")
-        ancho, alto = captura.size
-        zona = self._zona(ancho, alto)
-        deteccion = detectar(captura, self.plantillas, zona) if zona else None
+    def _detectar_una_vez(self) -> float:
+        """Una lectura. Devuelve los segundos hasta la próxima."""
+        segundos = self.intervalo
+        virtual = pantalla_virtual()
+        zona = self._zona(virtual[2], virtual[3]) if virtual else None
+        deteccion = None
+        if virtual and zona:
+            # Zona conocida: capturar SOLO ese pedacito (unos 84x98 px),
+            # no la pantalla completa ni ambos monitores.
+            ox, oy, ancho, alto = virtual
+            caja = (ox + int(zona[0] * ancho), oy + int(zona[1] * alto),
+                    ox + int(zona[2] * ancho), oy + int(zona[3] * alto))
+            recorte = ImageGrab.grab(bbox=caja).convert("RGB")
+            deteccion = detectar_recorte(recorte, self.plantillas)
         if deteccion is None or not deteccion.segura:
             self.sin_detectar += 1
-            # Sin zona conocida o sin calce: buscarla sola, sin apurar la CPU.
-            if self.sin_detectar >= 3 and time.time() - self.ultima_busqueda >= 5:
+            # Sin zona conocida o sin calce: buscarla sola, con backoff
+            # creciente para no gastar CPU en menús (5, 10, 20, 30 s).
+            if self.sin_detectar >= 3 and \
+                    time.time() - self.ultima_busqueda >= self.espera_busqueda:
                 self.ultima_busqueda = time.time()
+                self.espera_busqueda = min(self.espera_busqueda * 2, 30.0)
+                captura = ImageGrab.grab().convert("RGB")
+                ancho, alto = captura.size
                 encontrado = buscar_zona(captura, self.plantillas)
                 if encontrado:
                     zona, deteccion = encontrado
                     self._guardar_zona(ancho, alto, zona)
                     self.sin_detectar = 0
+                    self.espera_busqueda = 5.0
                 else:
                     # Sin retrato seguro: contar el rato fuera de
-                    # partida para soltar el rol fijado.
-                    self.estabilizador.alimentar(Deteccion(None, None, 0.0, 0.0))
-                    return
+                    # partida para soltar el rol fijado (20 s reales).
+                    self.estabilizador.alimentar(
+                        Deteccion(None, None, 0.0, 0.0), segundos)
+                    self.intervalo = 2.0
+                    return self.intervalo
             else:
-                self.estabilizador.alimentar(Deteccion(None, None, 0.0, 0.0))
-                return
-        else:
-            self.sin_detectar = 0
-        actual = self.estabilizador.alimentar(deteccion)
+                self.estabilizador.alimentar(
+                    Deteccion(None, None, 0.0, 0.0), segundos)
+                # Sin retrato pero con zona conocida puede ser muerte o
+                # menú: espaciar a 2 s sin perder el desbloqueo de 20 s.
+                self.intervalo = 2.0 if zona else 1.0
+                return self.intervalo
+        self.sin_detectar = 0
+        self.espera_busqueda = 5.0
+        actual = self.estabilizador.alimentar(deteccion, segundos)
         if actual:
             rol, heroe = actual
             nombre = heroe.replace("-", " ").title()
@@ -564,6 +642,13 @@ class Lector:
             self.estado.config(text=f"{nombre}\n{rol_txt}")
             self.detalle.config(text=self.t["conectado"])
             self._avisar(rol, heroe)
+            # Rol fijado y mismo héroe: 2 s alcanza y sobra. Si la
+            # lectura fue de otro héroe/rol (candidata), volver a 1 s
+            # para confirmar el cambio rápido.
+            self.intervalo = 2.0 if (rol, heroe) == (deteccion.rol, deteccion.heroe) else 1.0
+        else:
+            self.intervalo = 1.0
+        return self.intervalo
 
     def _avisar(self, rol: str, heroe: str) -> None:
         ahora = time.time()

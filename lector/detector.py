@@ -88,28 +88,60 @@ class Plantillas:
         self.suma = (self.mascaras * self.valores).sum(axis=1)
         self.suma2 = (self.mascaras * self.valores**2).sum(axis=1)
         self.varianza = np.maximum(self.suma2 - self.suma**2 / self.cuenta, 1e-6)
+        # Precalculado una vez: puntajes() corre en cada ciclo y no debe
+        # rehacer productos ni transpuestas de las 110 variantes.
+        self._mascaras_t = np.ascontiguousarray(self.mascaras.T)
+        self._mascara_valores_t = np.ascontiguousarray(
+            (self.mascaras * self.valores).T)
+        # Las variantes van de a pares por héroe (completa, achicada).
+        self._heroes = self.claves[::2]
+        # Versión 24x24 para buscar zona: la búsqueda compara miles de
+        # zonas y a 48x48 costaba segundos de CPU; a 24x24 el ranking es
+        # el mismo y las candidatas finales se verifican a 48x48.
+        def achicar(matriz):
+            return matriz.reshape(len(matriz), 24, 2, 24, 2).mean(axis=(2, 4)).reshape(len(matriz), -1)
+        valores_c = achicar(self.valores)
+        mascaras_c = (achicar(self.mascaras) > 0.5).astype(np.float32)
+        cuenta_c = np.maximum(mascaras_c.sum(axis=1), 1)
+        suma_c = (mascaras_c * valores_c).sum(axis=1)
+        suma2_c = (mascaras_c * valores_c**2).sum(axis=1)
+        self._chicas = (
+            np.ascontiguousarray(mascaras_c.T),
+            np.ascontiguousarray((mascaras_c * valores_c).T),
+            cuenta_c, suma_c,
+            np.maximum(suma2_c - suma_c**2 / cuenta_c, 1e-6),
+        )
 
     def __len__(self) -> int:
         return len(self.claves)
 
-    def puntajes(self, recortes: list[Image.Image]) -> np.ndarray:
-        """Correlación con máscara de cada recorte contra cada plantilla."""
+    def puntajes(self, recortes: list[Image.Image], tamano: int = TAMANO) -> np.ndarray:
+        """Correlación con máscara de cada recorte contra cada plantilla.
+
+        tamano=24 usa las plantillas achicadas: solo para rankear zonas
+        durante la búsqueda; la detección en partida va a 48.
+        """
+        if tamano == 24:
+            mascaras_t, mascara_valores_t, cuenta, suma, varianza = self._chicas
+        else:
+            mascaras_t, mascara_valores_t = self._mascaras_t, self._mascara_valores_t
+            cuenta, suma, varianza = self.cuenta, self.suma, self.varianza
         matriz = np.array(
             [
-                np.asarray(r.convert("L").resize((TAMANO, TAMANO)), dtype=np.float32).ravel()
+                np.asarray(r.convert("L").resize((tamano, tamano)), dtype=np.float32).ravel()
                 for r in recortes
             ],
             dtype=np.float32,
         )
-        suma_a = matriz @ self.mascaras.T
-        suma_a2 = (matriz**2) @ self.mascaras.T
-        suma_at = matriz @ (self.mascaras * self.valores).T
-        covarianza = suma_at - suma_a * self.suma / self.cuenta
-        varianza_a = np.maximum(suma_a2 - suma_a**2 / self.cuenta, 1e-6)
-        puntajes = covarianza / np.sqrt(varianza_a * self.varianza)
+        suma_a = matriz @ mascaras_t
+        suma_a2 = (matriz**2) @ mascaras_t
+        suma_at = matriz @ mascara_valores_t
+        covarianza = suma_at - suma_a * suma / cuenta
+        varianza_a = np.maximum(suma_a2 - suma_a**2 / cuenta, 1e-6)
+        puntajes = covarianza / np.sqrt(varianza_a * varianza)
         # Recorte casi plano (menú, fondo liso): no es un retrato aunque
         # la correlación salga alta por ruido.
-        puntajes[varianza_a / self.cuenta < 36] = 0.0
+        puntajes[varianza_a / cuenta < 36] = 0.0
         return puntajes
 
 
@@ -123,19 +155,26 @@ def cargar_plantillas(carpeta: str | Path) -> Plantillas:
     return Plantillas(imagenes)
 
 
+def _mejores_por_heroe(plantillas: Plantillas, puntajes: np.ndarray) -> np.ndarray:
+    """Mejor variante por héroe para cada fila, vectorizado.
+
+    Las variantes van de a pares (completa, achicada) por héroe, así que
+    el máximo por héroe es un reshape + max, sin bucles en Python sobre
+    miles de zonas durante la búsqueda.
+    """
+    filas = np.atleast_2d(puntajes)
+    return filas.reshape(len(filas), -1, 2).max(axis=2)
+
+
 def _deteccion_desde_puntajes(plantillas: Plantillas, puntajes: np.ndarray) -> Deteccion:
     if len(plantillas) == 0:
         return Deteccion(None, None, 0.0, 0.0)
-    # Mejor variante por héroe; la segunda es otro héroe, no la otra
-    # variante del mismo.
-    por_heroe: dict[tuple[str, str], float] = {}
-    for clave, puntaje in zip(plantillas.claves, puntajes):
-        if clave not in por_heroe or puntaje > por_heroe[clave]:
-            por_heroe[clave] = float(puntaje)
-    orden = sorted(por_heroe.items(), key=lambda item: item[1], reverse=True)
-    (rol, heroe), mejor_puntaje = orden[0]
-    segunda = orden[1][1] if len(orden) > 1 else 0.0
-    return Deteccion(heroe, rol, round(mejor_puntaje, 4), round(segunda, 4))
+    por_heroe = _mejores_por_heroe(plantillas, puntajes)[0]
+    orden = np.argsort(por_heroe)[::-1]
+    rol, heroe = plantillas._heroes[int(orden[0])]
+    mejor = float(por_heroe[orden[0]])
+    segunda = float(por_heroe[orden[1]]) if len(orden) > 1 else 0.0
+    return Deteccion(heroe, rol, round(mejor, 4), round(segunda, 4))
 
 
 
@@ -156,6 +195,16 @@ def detectar(
     zona: tuple[float, float, float, float] = ZONA_RETRATO,
 ) -> Deteccion:
     puntajes = plantillas.puntajes([recortar(captura, zona)])[0]
+    return _deteccion_desde_puntajes(plantillas, puntajes)
+
+
+def detectar_recorte(recorte: Image.Image, plantillas: Plantillas) -> Deteccion:
+    """Detecta sobre el recorte ya capturado de la zona conocida.
+
+    Es la vía normal en partida: el lector captura solo ese pedacito de
+    pantalla (bbox), nunca la pantalla completa ni ambos monitores.
+    """
+    puntajes = plantillas.puntajes([recorte])[0]
     return _deteccion_desde_puntajes(plantillas, puntajes)
 
 
@@ -207,29 +256,44 @@ def buscar_zona(
     falso con Winston (0,66, margen 0,17) mientras Hanzo calzaba 0,67
     con margen 0,29 en su zona verdadera.
     """
+    # La búsqueda corre sobre una copia achicada (máx. 960 px de ancho):
+    # las zonas son fracciones, así que calzan igual, pero recortar y
+    # redimensionar miles de zonas cuesta una fracción. La zona ganadora
+    # se devuelve en fracciones y la detección en partida usa la pantalla
+    # real, así que la calibración no cambia.
+    if captura.width > 960:
+        alto_chico = max(1, round(captura.height * 960 / captura.width))
+        captura = captura.resize((960, alto_chico))
     zonas = zonas_candidatas()
-    puntajes = plantillas.puntajes([recortar(captura, zona) for zona in zonas])
-    detecciones = [_deteccion_desde_puntajes(plantillas, fila) for fila in puntajes]
-    orden = sorted(
-        range(len(zonas)),
-        key=lambda i: detecciones[i].confianza
-        + (detecciones[i].confianza - detecciones[i].segunda),
-        reverse=True,
-    )
+    puntajes = plantillas.puntajes([recortar(captura, zona) for zona in zonas], tamano=24)
+    por_heroe = _mejores_por_heroe(plantillas, puntajes)
+    orden_heroes = np.argsort(por_heroe, axis=1)[:, ::-1]
+    mejores = np.take_along_axis(por_heroe, orden_heroes[:, :2], axis=1)
+    puntaje_zona = mejores[:, 0] + (mejores[:, 0] - mejores[:, 1])
+    orden = np.argsort(puntaje_zona)[::-1]
     candidatas: list[tuple[float, float, float, float]] = []
     for indice in orden[:20]:
         candidatas.extend(
-            zona for zona in _zonas_refinadas(zonas[indice])
+            zona for zona in _zonas_refinadas(zonas[int(indice)])
             if zona[1] <= 0.895 and zona[0] <= 0.036
         )
-    puntajes_finos = plantillas.puntajes([recortar(captura, zona) for zona in candidatas])
+    puntajes_finos = plantillas.puntajes([recortar(captura, zona) for zona in candidatas], tamano=24)
+    por_heroe_fino = _mejores_por_heroe(plantillas, puntajes_finos)
+    orden_fino = np.argsort(por_heroe_fino, axis=1)[:, ::-1]
+    mejores_finos = np.take_along_axis(por_heroe_fino, orden_fino[:, :2], axis=1)
+    # Verificación final a 48x48 de las mejores candidatas del ranking
+    # achicado: la confianza que manda es la de siempre.
+    puntaje_fino = mejores_finos[:, 0] + (mejores_finos[:, 0] - mejores_finos[:, 1])
+    finalistas = np.argsort(puntaje_fino)[::-1][:40]
+    puntajes_48 = plantillas.puntajes(
+        [recortar(captura, candidatas[int(i)]) for i in finalistas])
     seguras = []
-    for indice, fila in enumerate(puntajes_finos):
-        deteccion = _deteccion_desde_puntajes(plantillas, fila)
+    for fila, indice in enumerate(finalistas):
+        deteccion = _deteccion_desde_puntajes(plantillas, puntajes_48[fila])
         if deteccion.segura:
             seguras.append((deteccion.confianza
                             + (deteccion.confianza - deteccion.segunda),
-                            deteccion.confianza, candidatas[indice], deteccion))
+                            deteccion.confianza, candidatas[int(indice)], deteccion))
     if not seguras:
         return None
     seguras.sort(key=lambda item: (item[0], item[1]), reverse=True)
@@ -239,7 +303,9 @@ def buscar_zona(
 class Estabilizador:
     """Fija el rol dentro de la partida y exige lecturas seguidas.
 
-    Una lectura por segundo. Cambiar de héroe dentro del mismo rol toma
+    Las lecturas pueden espaciarse (frecuencia adaptativa): los plazos
+    de 20 s y 45 s se cuentan en segundos reales vía `segundos`, no en
+    lecturas. Cambiar de héroe dentro del mismo rol toma
     dos lecturas. Cambiar de rol, en cambio, no puede pasar por una
     repetición de muerte o por espectar a un compañero: exige haber
     salido de la partida (20 s sin retrato seguro, menú o fin de
@@ -264,11 +330,11 @@ class Estabilizador:
         self._sin_retrato = 0
         self._otro_rol = 0
 
-    def alimentar(self, deteccion: Deteccion) -> tuple[str, str] | None:
+    def alimentar(self, deteccion: Deteccion, segundos: float = 1.0) -> tuple[str, str] | None:
         if not deteccion.segura:
             self._candidata, self._cuenta = None, 0
             self._otro_rol = 0
-            self._sin_retrato += 1
+            self._sin_retrato += segundos
             if self._sin_retrato >= self.sin_retrato_para_soltar:
                 # Menú o fin de partida: el rol queda libre para la
                 # próxima partida. Sin latido, Athena vuelve sola al
@@ -283,7 +349,7 @@ class Estabilizador:
         if self.actual is not None and candidata[0] != self.actual[0]:
             # Otro rol con el rol fijado: repetición, espectando o
             # cola abierta. Solo manda si se sostiene 45 s seguidos.
-            self._otro_rol += 1
+            self._otro_rol += segundos
             if candidata == self._candidata:
                 self._cuenta += 1
             else:

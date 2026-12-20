@@ -13,7 +13,8 @@ from pathlib import Path
 
 from PIL import Image
 
-from detector import Deteccion, Estabilizador, buscar_zona, cargar_plantillas, detectar
+from detector import (Deteccion, Estabilizador, buscar_zona, cargar_plantillas,
+                      detectar, detectar_recorte, recortar)
 
 CARPETA = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent / "plantillas"
 
@@ -132,6 +133,38 @@ def main() -> int:
         print("✗ cola abierta no cambia tras 45 s sostenidos")
     else:
         print("✓ cola abierta cambia tras 45 s sostenidos")
+
+    # Frecuencia adaptativa: los plazos se cuentan en segundos reales.
+    # Sin retrato cada 2 s, el rol se suelta a los 20 s (10 lecturas).
+    espaciado = Estabilizador()
+    for d in (ana, ana):
+        espaciado.alimentar(d)
+    for _ in range(9):
+        espaciado.alimentar(nada, segundos=2.0)
+    if espaciado.actual != ("apoyo", "ana"):
+        fallas.append("desbloqueo espaciado: soltó antes de 20 s")
+        print("✗ desbloqueo con lecturas cada 2 s suelta antes de tiempo")
+    else:
+        espaciado.alimentar(nada, segundos=2.0)
+        if espaciado.actual is not None:
+            fallas.append("desbloqueo espaciado: no soltó a los 20 s")
+            print("✗ desbloqueo con lecturas cada 2 s no suelta a los 20 s")
+        else:
+            print("✓ desbloqueo a los 20 s con lecturas cada 2 s")
+
+    # Captura solo de la zona (bbox): detectar_recorte calza igual.
+    if len(sys.argv) > 2:
+        real = Image.open(sys.argv[2]).convert("RGB")
+        encontrado = buscar_zona(real, plantillas)
+        if encontrado:
+            zona, _ = encontrado
+            directa = detectar_recorte(recortar(real, zona), plantillas)
+            if directa.segura and directa.heroe == "hanzo":
+                print(f"✓ recorte bbox: {directa.rol}/{directa.heroe} "
+                      f"confianza {directa.confianza:.2f}")
+            else:
+                fallas.append(f"recorte bbox: {directa}")
+                print(f"✗ recorte bbox: {directa}")
 
     if fallas:
         print("RESULTADO: fallas:", "; ".join(fallas))
