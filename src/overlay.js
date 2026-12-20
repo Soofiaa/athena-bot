@@ -392,6 +392,8 @@ function createOverlay({ userId, player, platform = 'pc', role = 'support', lang
     autoRole: true,
     manualRoleAt: null,
     token: previous?.token || newToken(),
+    readerKeyHash: previous?.readerKeyHash || null,
+    liveRole: previous?.liveRole || null,
     createdAt: previous?.createdAt || new Date().toISOString(),
     snapshot,
     matches: [],
@@ -467,9 +469,64 @@ function setRole(userId, role) {
     record.role = role;
     record.autoRole = false;
     record.manualRoleAt = new Date().toISOString();
+    record.liveRole = null; // el cambio manual manda sobre el lector
   } else return null;
   saveStore();
   return record;
+}
+
+// Lector local de héroe/rol (Fase 2, prueba de la dueña): un programa en
+// su PC reconoce el héroe en el HUD y avisa solo héroe+rol. Clave propia,
+// separada del enlace de OBS, guardada como hash y revocable sin tocar
+// el overlay. El rol en vivo vence si deja de llegar señal.
+const LIVE_ROLE_TTL_MS = 90 * 1000;
+
+function createReaderKey(userId) {
+  const record = getOverlay(userId);
+  if (!record) return null;
+  const key = crypto.randomBytes(24).toString('base64url');
+  record.readerKeyHash = crypto.createHash('sha256').update(key).digest('hex');
+  saveStore();
+  return key;
+}
+
+function revokeReaderKey(userId) {
+  const record = getOverlay(userId);
+  if (!record) return false;
+  const had = Boolean(record.readerKeyHash);
+  record.readerKeyHash = null;
+  record.liveRole = null;
+  saveStore();
+  return had;
+}
+
+function findByReaderKey(key) {
+  if (!key || String(key).length < 20) return null;
+  const hash = crypto.createHash('sha256').update(String(key)).digest('hex');
+  const record = Object.values(loadStore().overlays).find((o) => {
+    if (!o.readerKeyHash || o.readerKeyHash.length !== hash.length) return false;
+    return crypto.timingSafeEqual(Buffer.from(o.readerKeyHash), Buffer.from(hash));
+  }) || null;
+  return record && hasAccess(record.userId) ? record : null;
+}
+
+function reportLiveRole(record, { hero, role } = {}, now = Date.now()) {
+  if (!record || !ROLES_LIST.includes(role)) return null;
+  const cleanHero = String(hero || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40) || null;
+  record.liveRole = { hero: cleanHero, role, at: new Date(now).toISOString() };
+  saveStore();
+  return record.liveRole;
+}
+
+// Rol que muestra el widget: el del lector si hay señal fresca y el rol
+// está en automático; si no, el rol guardado de siempre.
+function effectiveRole(record, now = Date.now()) {
+  const live = record.liveRole;
+  if (record.autoRole && live && ROLES_LIST.includes(live.role)
+      && now - new Date(live.at).getTime() < LIVE_ROLE_TTL_MS) {
+    return live.role;
+  }
+  return record.role;
 }
 
 function delta(a, b) {
@@ -573,9 +630,10 @@ function applySnapshot(record, next) {
   return { reset: false, added };
 }
 
-function displayData(record, heroes = {}) {
+function displayData(record, heroes = {}, now = Date.now()) {
   const snap = record.snapshot || {};
-  const rank = snap.ranks?.[record.role] || null;
+  const role = effectiveRole(record, now);
+  const rank = snap.ranks?.[role] || null;
   const pending = record.matches.filter((m) => m.pending);
   const won = num(snap.general?.won) + pending.filter((m) => m.result === 'win').length;
   const lost = num(snap.general?.lost) + pending.filter((m) => m.result === 'loss').length;
@@ -591,10 +649,11 @@ function displayData(record, heroes = {}) {
   return {
     username: snap.username || record.player?.label || '',
     season: snap.season ?? null,
-    role: record.role,
+    role,
+    liveHero: role === record.liveRole?.role ? record.liveRole.hero : null,
     lang: record.lang === 'en' ? 'en' : 'es',
     unranked: record.lang === 'en' ? 'Unranked' : 'Sin rango',
-    roleLabel: roleName(record.role, record.lang === 'en' ? 'en' : 'es').toUpperCase(),
+    roleLabel: roleName(role, record.lang === 'en' ? 'en' : 'es').toUpperCase(),
     rank: rank
       ? { division: rank.division, tier: rank.tier, label: `${divisionName(rank.division, record.lang === 'en' ? 'en' : 'es')} ${rank.tier}`, icon: rank.rank_icon || null }
       : null,
@@ -753,6 +812,31 @@ function startOverlayServer({ port = Number(process.env.OVERLAY_PORT || 8787), h
       return;
     }
     if (await handleAdmin(req, res, url)) return;
+
+    const lectorMatch = url.pathname.match(/^\/lector\/([^/]+)$/);
+    if (lectorMatch) {
+      if (req.method !== 'POST') {
+        res.writeHead(405, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false }));
+        return;
+      }
+      const record = findByReaderKey(decodeURIComponent(lectorMatch[1]));
+      if (!record) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false }));
+        return;
+      }
+      let body = '';
+      req.on('data', (chunk) => { body += chunk; if (body.length > 4096) req.destroy(); });
+      req.on('end', () => {
+        let parsed = {};
+        try { parsed = JSON.parse(body || '{}'); } catch { parsed = {}; }
+        const live = reportLiveRole(record, parsed);
+        res.writeHead(live ? 200 : 400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: Boolean(live), role: live?.role || null }));
+      });
+      return;
+    }
     if (url.pathname === '/healthz') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -825,6 +909,12 @@ module.exports = {
   undoLastMatch,
   correctMatch,
   setRole,
+  createReaderKey,
+  revokeReaderKey,
+  findByReaderKey,
+  reportLiveRole,
+  effectiveRole,
+  LIVE_ROLE_TTL_MS,
   setLangOverlay,
   detectMatches,
   applySnapshot,

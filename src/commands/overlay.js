@@ -21,6 +21,8 @@ const {
   revokeAccess,
   listAccess,
   createAdminSetupToken,
+  createReaderKey,
+  revokeReaderKey,
 } = require('../overlay');
 const { playerErrorMessage } = require('./perfil');
 
@@ -118,6 +120,11 @@ module.exports = {
     .addSubcommand((s) => s.setName('deshacer').setDescription('Quita la última partida registrada'))
     .addSubcommand((s) => s.setName('estado').setDescription('Muestra cómo va tu overlay'))
     .addSubcommand((s) => s.setName('revocar').setDescription('Revoca tu enlace y borra tu overlay'))
+    .addSubcommand((s) => s
+      .setName('lector')
+      .setDescription('Clave del lector local de héroe/rol (solo la dueña, en prueba)')
+      .addStringOption((o) => o.setName('accion').setDescription('Crear una clave nueva o revocar la actual')
+        .addChoices({ name: 'Crear clave', value: 'crear' }, { name: 'Revocar clave', value: 'revocar' })))
     .addSubcommandGroup((g) => g
       .setName('acceso')
       .setDescription('Administra quién puede usar el overlay (solo la dueña)')
@@ -256,6 +263,38 @@ module.exports = {
 
     if (!record) {
       await interaction.reply({ content: 'Todavía no tienes overlay. Actívalo con `/overlay activar`.', ephemeral: true });
+      return;
+    }
+
+
+    if (sub === 'lector') {
+      if (!isOwner(userId)) {
+        await interaction.reply({ content: 'El lector de héroe está en prueba solo para la dueña del bot.', ephemeral: true });
+        return;
+      }
+      if (interaction.options.getString('accion') === 'revocar') {
+        revokeReaderKey(userId);
+        await interaction.reply({ content: '✅ Clave del lector revocada. El overlay vuelve al rol automático de siempre.', ephemeral: true });
+        return;
+      }
+      const key = createReaderKey(userId);
+      const base = (process.env.OVERLAY_PUBLIC_URL || '').replace(/\/$/, '');
+      const content = [
+        '🔑 **Clave de tu lector de héroe** (nueva; la anterior dejó de funcionar)',
+        '',
+        'Pégala una sola vez en el archivo `lector-config.json` de la carpeta del lector, así:',
+        '```json',
+        JSON.stringify({ servidor: base, clave: key }, null, 2),
+        '```',
+        'No la compartas: quien la tenga puede cambiar el rol que muestra tu overlay. Para matarla, usa `/overlay lector` con la opción Revocar clave.',
+      ].join('\n');
+      const sent = await sendSensitive(interaction, content);
+      await interaction.reply({
+        content: sent
+          ? '📩 Te mandé la clave del lector por mensaje privado.'
+          : `No pude mandarte un DM (¿los tienes cerrados?). Te la dejo aquí, solo la ves tú:\n${content}`,
+        ephemeral: true,
+      });
       return;
     }
 
