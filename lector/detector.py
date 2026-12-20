@@ -40,10 +40,14 @@ class Deteccion:
         # Algunos retratos oficiales calzan ~0,75 aun perfectos (mucho
         # fondo transparente), pero el margen sobre el resto es grande;
         # ante la duda, no se cambia nada.
+        # Umbral calibrado con una captura real del HUD (Hanzo en el
+        # campo de tiros, 1920x1080): calza 0,67 con la segunda en
+        # 0,38. El margen grande es lo que separa un héroe real de un
+        # menú o un fondo parecido.
         return (
             self.heroe is not None
-            and self.confianza >= 0.72
-            and self.confianza - self.segunda >= 0.12
+            and self.confianza >= 0.60
+            and self.confianza - self.segunda >= 0.15
         )
 
 
@@ -51,10 +55,26 @@ class Plantillas:
     """Matrices listas para comparar muchos recortes de una vez."""
 
     def __init__(self, imagenes: dict[tuple[str, str], Image.Image]):
-        self.claves: list[tuple[str, str]] = sorted(imagenes)
+        # Dos variantes por héroe: el retrato oficial completo y una
+        # versión achicada con aire alrededor. En el HUD real el héroe
+        # se ve más chico que en el retrato oficial (más pelo y hombros,
+        # marco hexagonal), y sin la variante achicada el calce real
+        # quedaba en ~0,44, bajo cualquier umbral sano.
+        self.claves: list[tuple[str, str]] = []
+        variantes: list[Image.Image] = []
+        for clave in sorted(imagenes):
+            original = imagenes[clave].convert("RGBA")
+            self.claves.append(clave)
+            variantes.append(original)
+            lado = int(original.width * 0.40)
+            lienzo = Image.new("RGBA", original.size, (0, 0, 0, 0))
+            chica = original.resize((lado, lado))
+            lienzo.paste(chica, ((original.width - lado) // 2, 0), chica)
+            self.claves.append(clave)
+            variantes.append(lienzo)
         valores, mascaras = [], []
-        for clave in self.claves:
-            imagen = imagenes[clave].convert("RGBA").resize((TAMANO, TAMANO))
+        for imagen_original in variantes:
+            imagen = imagen_original.resize((TAMANO, TAMANO))
             datos = np.asarray(imagen, dtype=np.float32)
             gris = datos[..., :3].mean(axis=2).ravel()
             mascara = (datos[..., 3].ravel() > 128).astype(np.float32)
@@ -106,11 +126,17 @@ def cargar_plantillas(carpeta: str | Path) -> Plantillas:
 def _deteccion_desde_puntajes(plantillas: Plantillas, puntajes: np.ndarray) -> Deteccion:
     if len(plantillas) == 0:
         return Deteccion(None, None, 0.0, 0.0)
-    orden = np.argsort(puntajes)[::-1]
-    mejor = int(orden[0])
-    segunda = float(puntajes[orden[1]]) if len(orden) > 1 else 0.0
-    rol, heroe = plantillas.claves[mejor]
-    return Deteccion(heroe, rol, round(float(puntajes[mejor]), 4), round(segunda, 4))
+    # Mejor variante por héroe; la segunda es otro héroe, no la otra
+    # variante del mismo.
+    por_heroe: dict[tuple[str, str], float] = {}
+    for clave, puntaje in zip(plantillas.claves, puntajes):
+        if clave not in por_heroe or puntaje > por_heroe[clave]:
+            por_heroe[clave] = float(puntaje)
+    orden = sorted(por_heroe.items(), key=lambda item: item[1], reverse=True)
+    (rol, heroe), mejor_puntaje = orden[0]
+    segunda = orden[1][1] if len(orden) > 1 else 0.0
+    return Deteccion(heroe, rol, round(mejor_puntaje, 4), round(segunda, 4))
+
 
 
 def recortar(captura: Image.Image, zona: tuple[float, float, float, float]) -> Image.Image:
@@ -141,13 +167,19 @@ def zonas_candidatas() -> list[tuple[float, float, float, float]]:
     anchos razonables y gana la zona que mejor calza con un héroe.
     """
     zonas = []
-    for alto_frac in np.arange(0.080, 0.165, 0.0075):
+    for alto_frac in np.arange(0.080, 0.165, 0.005):
         for aspecto in (0.85, 1.0, 1.15):
             ancho_frac = alto_frac * aspecto * 9 / 16  # fracción del ancho
-            for x0 in np.arange(0.000, 0.055, 0.006):
-                for fondo in (0.965, 0.98, 0.995, 1.0):
+            for x0 in np.arange(0.000, 0.037, 0.004):
+                for fondo in (0.95, 0.965, 0.98, 0.995, 1.0):
                     y1 = fondo
                     y0 = y1 - alto_frac
+                    # El retrato parte sobre la barra de vida; zonas que
+                    # parten más abajo calzan falso con la barra/nombre
+                    # (captura real: Ashe 0,67 en la barra, Hanzo 0,67
+                    # en su retrato).
+                    if y0 > 0.895:
+                        continue
                     zonas.append((float(x0), float(y0), float(x0 + ancho_frac), float(y1)))
     return zonas
 
@@ -168,22 +200,40 @@ def _zonas_refinadas(zona: tuple[float, float, float, float]):
 def buscar_zona(
     captura: Image.Image, plantillas: Plantillas
 ) -> tuple[tuple[float, float, float, float], Deteccion] | None:
-    """Busca sola la zona del retrato. None si ningún héroe calza seguro."""
+    """Busca sola la zona del retrato. None si ningún héroe calza seguro.
+
+    Gana la zona con mejor confianza más margen sobre el segundo héroe,\n    no la primera
+    que pase el umbral: en la captura real la barra de vida calzaba
+    falso con Winston (0,66, margen 0,17) mientras Hanzo calzaba 0,67
+    con margen 0,29 en su zona verdadera.
+    """
     zonas = zonas_candidatas()
     puntajes = plantillas.puntajes([recortar(captura, zona) for zona in zonas])
-    mejores = puntajes.max(axis=1)
-    orden = np.argsort(mejores)[::-1]
-    # Refinar alrededor de las mejores zonas gruesas antes de decidir.
+    detecciones = [_deteccion_desde_puntajes(plantillas, fila) for fila in puntajes]
+    orden = sorted(
+        range(len(zonas)),
+        key=lambda i: detecciones[i].confianza
+        + (detecciones[i].confianza - detecciones[i].segunda),
+        reverse=True,
+    )
     candidatas: list[tuple[float, float, float, float]] = []
-    for indice in orden[:6]:
-        candidatas.extend(_zonas_refinadas(zonas[int(indice)]))
+    for indice in orden[:20]:
+        candidatas.extend(
+            zona for zona in _zonas_refinadas(zonas[indice])
+            if zona[1] <= 0.895 and zona[0] <= 0.036
+        )
     puntajes_finos = plantillas.puntajes([recortar(captura, zona) for zona in candidatas])
-    mejores_finos = puntajes_finos.max(axis=1)
-    for indice in np.argsort(mejores_finos)[::-1][:25]:
-        deteccion = _deteccion_desde_puntajes(plantillas, puntajes_finos[indice])
+    seguras = []
+    for indice, fila in enumerate(puntajes_finos):
+        deteccion = _deteccion_desde_puntajes(plantillas, fila)
         if deteccion.segura:
-            return candidatas[int(indice)], deteccion
-    return None
+            seguras.append((deteccion.confianza
+                            + (deteccion.confianza - deteccion.segunda),
+                            deteccion.confianza, candidatas[indice], deteccion))
+    if not seguras:
+        return None
+    seguras.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return seguras[0][2], seguras[0][3]
 
 
 class Estabilizador:

@@ -3,7 +3,7 @@
 Arma pantallas sintéticas pegando un retrato oficial donde iría el HUD
 y verifica que la búsqueda automática de zona lo encuentra, que un menú
 sin retrato no detecta nada y que el estabilizador exige dos lecturas.
-Uso: python prueba_detector.py [carpeta-plantillas]
+Uso: python prueba_detector.py [carpeta-plantillas] [captura-real-hanzo.png]
 """
 
 from __future__ import annotations
@@ -64,6 +64,21 @@ def main() -> int:
         print("✗ menú sin retrato detectó algo")
     else:
         print("✓ menú sin retrato: no detecta")
+
+    # Captura real del HUD (Hanzo, campo de tiros, 1920x1080): con el
+    # detector anterior buscar_zona devolvía None (mejor Hanzo 0,44);
+    # ahora debe dar dano/hanzo seguro (~0,67, segunda ~0,38). La
+    # captura no va en el repo por tamaño; se pasa como argumento.
+    if len(sys.argv) > 2:
+        real = Image.open(sys.argv[2]).convert("RGB")
+        encontrado = buscar_zona(real, plantillas)
+        if encontrado and encontrado[1].heroe == "hanzo" and encontrado[1].segura:
+            d = encontrado[1]
+            print(f"✓ captura real: {d.rol}/{d.heroe} confianza "
+                  f"{d.confianza:.2f} segunda {d.segunda:.2f}")
+        else:
+            fallas.append(f"captura real: {encontrado}")
+            print(f"✗ captura real: {encontrado}")
 
     estabilizador = Estabilizador()
     ana = Deteccion("ana", "apoyo", 0.95, 0.10)
