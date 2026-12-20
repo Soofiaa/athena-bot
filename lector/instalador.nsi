@@ -51,6 +51,11 @@ Section "Uninstall"
   Delete "$INSTDIR\Athena-Lector.exe"
   Delete "$INSTDIR\Desinstalar.exe"
   Delete "$INSTDIR\config.json"
+  ; La config con la vinculación vive en APPDATA (fuera de la instalación,
+  ; para que actualizar no la borre); al desinstalar sí se elimina.
+  Delete "$APPDATA\AthenaLector\config.json"
+  RMDir /r "$APPDATA\AthenaLector\plantillas"
+  RMDir "$APPDATA\AthenaLector"
   RMDir /r "$INSTDIR\plantillas"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\Athena Lector.lnk"

@@ -88,9 +88,24 @@ TEXTOS = {
 
 
 def carpeta_datos() -> Path:
-    base = os.environ.get("LOCALAPPDATA")
+    # La config (con la clave de vinculación) vive en APPDATA, fuera de la
+    # carpeta de instalación: actualizar el programa no la toca y la
+    # vinculación se conserva. El desinstalador sí la borra.
+    base = os.environ.get("APPDATA")
     carpeta = Path(base) / "AthenaLector" if base else Path.home() / ".athena-lector"
     carpeta.mkdir(parents=True, exist_ok=True)
+    # Migración: versiones anteriores guardaban la config junto al programa
+    # en LOCALAPPDATA; si existe y aún no hay una nueva, se trae tal cual.
+    antigua_base = os.environ.get("LOCALAPPDATA")
+    if antigua_base:
+        antigua = Path(antigua_base) / "AthenaLector" / "config.json"
+        nueva = carpeta / "config.json"
+        if antigua.exists() and not nueva.exists():
+            try:
+                nueva.write_text(antigua.read_text(encoding="utf-8"),
+                                 encoding="utf-8")
+            except OSError:
+                pass
     return carpeta
 
 
@@ -173,6 +188,7 @@ class Lector:
         self.ultimo_aviso: tuple[str, str] | None = None
         self.ultimo_envio = 0.0
         self.sin_detectar = 0
+        self.rechazos_seguidos = 0
         self.ultima_busqueda = 0.0
         self.plantillas = None
         self._cargar_plantillas()
@@ -423,10 +439,17 @@ class Lector:
             except Exception:
                 return  # sin conexión: el overlay vuelve solo al rol de siempre
             if estado == 404:
-                # Acceso vencido o lector apagado desde Discord.
-                self.config.pop("clave", None)
-                self._guardar_config()
-                self.ventana.after(0, self._acceso_cortado)
+                # Acceso vencido o lector apagado desde Discord. Solo se
+                # desvincula tras 3 rechazos seguidos: un 404 transitorio
+                # (reinicio del servidor, red) no debe obligar a vincular
+                # de nuevo.
+                self.rechazos_seguidos += 1
+                if self.rechazos_seguidos >= 3:
+                    self.config.pop("clave", None)
+                    self._guardar_config()
+                    self.ventana.after(0, self._acceso_cortado)
+            elif estado == 200:
+                self.rechazos_seguidos = 0
 
         threading.Thread(target=enviar, daemon=True).start()
 

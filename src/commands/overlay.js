@@ -26,6 +26,13 @@ const {
 } = require('../overlay');
 const { playerErrorMessage } = require('./perfil');
 
+// Si la persona pegó un código, quiere vincular, aunque el campo accion
+// haya quedado en «Descargar» (Discord lo esconde en «+1 más»).
+function accionLector(accion, codigo) {
+  if (codigo) return 'vincular';
+  return accion || 'descargar';
+}
+
 const roleChoices = [
   { name: 'Tanque', value: 'tank', name_localizations: { 'en-US': 'Tank', 'en-GB': 'Tank' } },
   { name: 'Daño', value: 'damage', name_localizations: { 'en-US': 'Damage', 'en-GB': 'Damage' } },
@@ -284,7 +291,10 @@ module.exports = {
 
     if (sub === 'lector') {
       const en = record.lang === 'en';
-      const accion = interaction.options.getString('accion') || 'descargar';
+      const accion = accionLector(
+        interaction.options.getString('accion'),
+        interaction.options.getString('codigo'),
+      );
       if (accion === 'revocar') {
         revokeReaderKey(userId);
         await interaction.reply({
@@ -467,3 +477,4 @@ module.exports = {
 
 module.exports.sendSensitive = sendSensitive;
 module.exports.activationGuide = activationGuide;
+module.exports.accionLector = accionLector;

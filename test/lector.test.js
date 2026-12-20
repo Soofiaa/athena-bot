@@ -163,3 +163,12 @@ test('lector: endpoint POST /lector acepta la clave y rechaza inventadas', async
     server.close();
   }
 });
+
+test('lector: pegar un código vincula aunque accion diga descargar', () => {
+  const { accionLector } = require('../src/commands/overlay');
+  assert.equal(accionLector('descargar', 'ABCD-2345'), 'vincular');
+  assert.equal(accionLector(null, 'ABCD-2345'), 'vincular');
+  assert.equal(accionLector('descargar', null), 'descargar');
+  assert.equal(accionLector('revocar', null), 'revocar');
+  assert.equal(accionLector(null, null), 'descargar');
+});
