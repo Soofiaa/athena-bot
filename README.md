@@ -65,6 +65,34 @@ el BattleTag de quien se vincula y, si activa el overlay, su enlace privado y la
 los ajustes de ese servidor se borran de inmediato.** Detalle en la
 [política de privacidad](https://soofiaa.github.io/athena-bot/privacy.html).
 
+## Code signing policy
+
+Estamos postulando a la firma gratuita de código abierto de SignPath
+para el instalador de Windows de Athena Lector; todavía no está
+aceptada, así que por ahora el instalador aún no va firmado. Cuando se
+acepte, el editor que muestre Windows pasará a ser SignPath Foundation.
+*We are applying for SignPath's free open-source code signing for the
+Athena Lector Windows installer; it has not been accepted yet, so for
+now the installer is still unsigned. Once accepted, the publisher shown
+by Windows will become SignPath Foundation.*
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+Firma de código gratuita provista por SignPath.io, certificado de SignPath Foundation.
+
+- Authors: Sofia Menzel ([@Soofiaa](https://github.com/Soofiaa))
+- Reviewers: Sofia Menzel ([@Soofiaa](https://github.com/Soofiaa)) — every change proposed by non-committers is reviewed before merging.
+- Approvers: Sofia Menzel ([@Soofiaa](https://github.com/Soofiaa)) — every signing request will be approved manually before a release is signed.
+
+Athena Lector solo mira la esquina del retrato de tu héroe en tu
+pantalla, en tu propio PC; las capturas se procesan localmente y se
+descartan, y solo se envían tu héroe y tu rol a Athena después de que
+tú vinculas el lector. Detalle en la
+[política de privacidad](https://soofiaa.github.io/athena-bot/privacy.html).
+Descarga Athena Lector solo desde el enlace que Athena te manda por
+mensaje privado de Discord o desde las releases de este repositorio;
+cualquier otra copia no es nuestra. Política completa (ES/EN):
+https://soofiaa.github.io/athena-bot/manual.html#code-signing-policy
+
 ## Requisitos
 
 - Node.js 18 o superior

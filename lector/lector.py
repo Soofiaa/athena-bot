@@ -17,7 +17,6 @@ import ctypes
 import json
 import locale
 import os
-import sys
 import threading
 import time
 import urllib.request
@@ -29,7 +28,7 @@ from detector import Deteccion, Estabilizador, buscar_zona, cargar_plantillas, d
 
 SERVIDOR = "https://hpprodesk.tail0d9c6c.ts.net"
 ROLES_ATHENA = {"tanque": "tank", "dano": "damage", "apoyo": "support"}
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 # Logo real de Athena (64 px), incrustado para no depender de archivos.
 LOGO_PNG_B64 = (
@@ -127,6 +126,10 @@ TEXTOS = {
         "roles": {"tanque": "Tanque", "dano": "Daño", "apoyo": "Apoyo"},
         "buscando": "Buscando tu héroe en pantalla…",
         "buscando_detalle": "Entra a una partida o al campo de práctica: tu insignia sigue tu rol sola.",
+        "preparando": "Preparando… descargando retratos de héroes",
+        "preparando_detalle": "Esto pasa una sola vez y necesita internet. Cuando termine, el lector queda listo y funciona solo.",
+        "preparando_progreso": "{bajados} de {total} retratos",
+        "sin_internet": "Sin internet para bajar los retratos. Reintentando solo…",
         "conectado": "Conectado a Athena. Tu insignia sigue tu rol en vivo, automático en cada partida.",
         "pausado": "En pausa. Tu overlay usa el rol de siempre.",
         "pausar": "Pausar",
@@ -157,6 +160,10 @@ TEXTOS = {
         "roles": {"tanque": "Tank", "dano": "Damage", "apoyo": "Support"},
         "buscando": "Looking for your hero on screen…",
         "buscando_detalle": "Join a match or the practice range: your badge follows your role by itself.",
+        "preparando": "Getting ready… downloading hero portraits",
+        "preparando_detalle": "This happens only once and needs internet. When it finishes, the reader is ready and works by itself.",
+        "preparando_progreso": "{bajados} of {total} portraits",
+        "sin_internet": "No internet to download the portraits. Retrying by itself…",
         "conectado": "Connected to Athena. Your badge follows your role live, automatically in every match.",
         "pausado": "Paused. Your overlay uses the usual role.",
         "pausar": "Pause",
@@ -196,12 +203,6 @@ def carpeta_datos() -> Path:
     return carpeta
 
 
-def carpeta_plantillas_incluidas() -> Path:
-    if getattr(sys, "frozen", False):
-        return Path(sys._MEIPASS) / "plantillas"  # type: ignore[attr-defined]
-    return Path(__file__).resolve().parent / "plantillas"
-
-
 def idioma_sistema() -> str:
     try:
         codigo = ctypes.windll.kernel32.GetUserDefaultUILanguage()  # type: ignore[attr-defined]
@@ -227,16 +228,34 @@ def pedir_json(ruta: str, cuerpo: dict | None = None) -> tuple[int, dict]:
             return error.code, {}
 
 
-def actualizar_plantillas(destino: Path) -> None:
-    """Baja los retratos oficiales de OverFast si faltan o pasó una semana.
+def actualizar_plantillas(destino: Path, progreso=None) -> bool:
+    """Baja los retratos de héroes desde OverFast a la carpeta de datos.
 
-    Así un héroe nuevo aparece solo, sin reinstalar nada.
+    Los retratos no van dentro del instalador: la primera vez se bajan
+    todos y después solo se revisa una vez por semana, así un héroe
+    nuevo aparece solo, sin reinstalar nada. Devuelve True si quedan
+    al menos 40 plantillas utilizables. `progreso(bajados, total)` es
+    un aviso opcional para mostrar el avance en pantalla.
     """
+    def suficientes() -> bool:
+        try:
+            return sum(1 for png in destino.glob("*.png")
+                       if png.stat().st_size > 0) >= 40
+        except OSError:
+            return False
+
+    def avisar(bajados: int, total: int) -> None:
+        if progreso is not None:
+            try:
+                progreso(bajados, total)
+            except Exception:
+                pass  # mostrar el avance nunca debe botar la descarga
+
     marca = destino / ".actualizado"
     try:
         if marca.exists() and time.time() - marca.stat().st_mtime < 7 * 24 * 3600 \
-                and len(list(destino.glob("*.png"))) >= 40:
-            return
+                and suficientes():
+            return True
         peticion = urllib.request.Request(
             "https://overfast-api.tekrop.fr/heroes?locale=es-es",
             headers={"User-Agent": f"AthenaLector/{VERSION}"},
@@ -245,18 +264,43 @@ def actualizar_plantillas(destino: Path) -> None:
             heroes = json.loads(respuesta.read())
         roles = {"tank": "tanque", "damage": "dano", "support": "apoyo"}
         destino.mkdir(parents=True, exist_ok=True)
+        retratos = []
         for heroe in heroes:
             rol = roles.get(heroe.get("role", ""))
-            if not rol or not heroe.get("portrait") or not heroe.get("key"):
+            if rol and heroe.get("portrait") and heroe.get("key"):
+                retratos.append((destino / f"{rol}__{heroe['key']}.png",
+                                 heroe["portrait"]))
+        bajados = sum(1 for archivo, _ in retratos
+                      if archivo.exists() and archivo.stat().st_size > 0)
+        avisar(bajados, len(retratos))
+        fallos = 0
+        for archivo, url in retratos:
+            if archivo.exists() and archivo.stat().st_size > 0:
                 continue
-            archivo = destino / f"{rol}__{heroe['key']}.png"
-            if archivo.exists():
+            try:
+                with urllib.request.urlopen(url, timeout=20) as imagen:
+                    datos = imagen.read()
+                if not datos:
+                    raise OSError("retrato vacío")
+                # Escribir aparte y renombrar: un corte a mitad de camino
+                # no deja un png a medias que cuente como bueno.
+                temporal = archivo.with_suffix(".png.tmp")
+                temporal.write_bytes(datos)
+                temporal.replace(archivo)
+            except Exception:
+                fallos += 1
                 continue
-            with urllib.request.urlopen(heroe["portrait"], timeout=20) as imagen:
-                archivo.write_bytes(imagen.read())
-        marca.write_text(str(int(time.time())), encoding="utf-8")
+            bajados += 1
+            avisar(bajados, len(retratos))
+        if not suficientes():
+            return False
+        if fallos == 0:
+            # La marca semanal solo avanza con la descarga completa; si
+            # faltó algún retrato, se reintenta en el próximo arranque.
+            marca.write_text(str(int(time.time())), encoding="utf-8")
+        return True
     except Exception:
-        pass  # con las plantillas incluidas alcanza para seguir
+        return suficientes()
 
 
 def overwatch_en_primer_plano(pid_conocido: int | None) -> tuple[bool, int | None]:
@@ -417,17 +461,64 @@ class Lector:
             json.dumps(self.config, indent=2), encoding="utf-8")
 
     def _cargar_plantillas(self) -> None:
+        # Solo las descargadas en la carpeta de datos: el instalador no
+        # trae retratos. Sin 40 o más, el lector aún se está preparando.
         descargadas = self.datos / "plantillas"
-        carpeta = descargadas if len(list(descargadas.glob("*.png"))) >= 40 \
-            else carpeta_plantillas_incluidas()
+        if len(list(descargadas.glob("*.png"))) < 40:
+            self.plantillas = None
+            return
         try:
-            self.plantillas = cargar_plantillas(carpeta)
+            self.plantillas = cargar_plantillas(descargadas)
         except Exception:
             self.plantillas = None
 
     def _actualizar_plantillas_en_fondo(self) -> None:
-        actualizar_plantillas(self.datos / "plantillas")
-        self._cargar_plantillas()
+        destino = self.datos / "plantillas"
+        if self.plantillas:
+            # Ya hay retratos: la revisión semanal va en silencio.
+            if actualizar_plantillas(destino):
+                self._cargar_plantillas()
+            return
+        # Primer arranque (o descarga que quedó a medias): bajar todo,
+        # reintentando solo con espera creciente hasta lograrlo.
+        espera = 10.0
+        while not self.plantillas:
+            self.ventana.after(0, self._mostrar_preparando)
+
+            def progreso(bajados: int, total: int) -> None:
+                self.ventana.after(
+                    0, lambda: self._mostrar_preparando(bajados, total))
+
+            if actualizar_plantillas(destino, progreso):
+                self._cargar_plantillas()
+                if self.plantillas:
+                    self.ventana.after(0, self._plantillas_descargadas)
+                    return
+            self.ventana.after(
+                0, lambda: self._mostrar_preparando(sin_internet=True))
+            time.sleep(espera)
+            espera = min(espera * 2, 60.0)
+
+    def _mostrar_preparando(self, bajados: int | None = None,
+                            total: int | None = None,
+                            sin_internet: bool = False) -> None:
+        # Sin clave manda la pantalla de vinculación: la preparación no
+        # la pisa. En pausa tampoco: la persona pidió pausar.
+        if not self.config.get("clave") or self.pausado:
+            return
+        self.etiqueta_codigo.config(text="")
+        self.estado.config(
+            text=self.t["sin_internet"] if sin_internet else self.t["preparando"])
+        detalle = self.t["preparando_detalle"]
+        if total:
+            detalle += "\n" + self.t["preparando_progreso"].format(
+                bajados=bajados, total=total)
+        self.detalle.config(text=detalle)
+        self._refrescar_botones()
+
+    def _plantillas_descargadas(self) -> None:
+        if self.config.get("clave") and not self.pausado:
+            self._mostrar_buscando()
 
     # ---------- ventana ----------
     def _refrescar_botones(self) -> None:
@@ -448,6 +539,9 @@ class Lector:
         self.boton_pausa.config(text=self.t["reanudar"] if self.pausado else self.t["pausar"])
 
     def _mostrar_buscando(self) -> None:
+        if not self.plantillas:
+            self._mostrar_preparando()
+            return
         self.etiqueta_codigo.config(text="")
         self.estado.config(text=self.t["buscando"])
         self.detalle.config(text=self.t["buscando_detalle"])
@@ -557,7 +651,8 @@ class Lector:
         self.boton_desvincular.config(text=self.t["desvincular"])
         self.boton_salir.config(text=self.t["salir"])
         self._mostrar_buscando()
-        self.detalle.config(text=self.t["conectado"])
+        if self.plantillas:
+            self.detalle.config(text=self.t["conectado"])
 
     # ---------- detección y aviso ----------
     def _zona(self, ancho: int, alto: int):

@@ -1,4 +1,4 @@
-; Instalador de un clic del lector de Athena.
+﻿; Instalador de un clic del lector de Athena.
 ; Se instala solo para el usuario actual (sin administrador), parte con
 ; Windows, deja acceso en el menú Inicio y se desinstala desde la
 ; Configuración de Windows como cualquier programa.
@@ -8,17 +8,22 @@ Name "Athena Lector"
 OutFile "Athena-Lector-Setup.exe"
 InstallDir "$LOCALAPPDATA\AthenaLector"
 BrandingText "Athena · Overlay para OBS"
-VIProductVersion "1.0.0.0"
+VIProductVersion "1.2.0.0"
 VIAddVersionKey "ProductName" "Athena Lector"
 VIAddVersionKey "FileDescription" "Lector de rol en vivo para el overlay de Athena"
 VIAddVersionKey "CompanyName" "Sofia Menzel"
-VIAddVersionKey "FileVersion" "1.0.0.0"
+VIAddVersionKey "FileVersion" "1.2.0.0"
+VIAddVersionKey "ProductVersion" "1.2.0.0"
 
 !include "MUI2.nsh"
 !define MUI_ABORTWARNING
 ; Ícono real de Athena en instalador, desinstalador y acceso directo.
 !define MUI_ICON "athena.ico"
 !define MUI_UNICON "athena.ico"
+; Bienvenida que anuncia antes de instalar qué hace, su privacidad, que
+; parte con Windows y que al primer arranque descarga los retratos.
+!define MUI_WELCOMEPAGE_TITLE "$(TituloBienvenida)"
+!define MUI_WELCOMEPAGE_TEXT "$(TextoBienvenida)"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Athena-Lector.exe"
@@ -26,8 +31,16 @@ VIAddVersionKey "FileVersion" "1.0.0.0"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
-!insertmacro MUI_LANGUAGE "Spanish"
+; Sin MUI_LANGDLL_DISPLAY a propósito: eso mostraría un diálogo para
+; elegir idioma. Sin él, NSIS elige solo el idioma de Windows de la
+; persona (español o inglés); si no calza ninguno, usa el primero de
+; esta lista, por eso inglés va primero como respaldo.
 !insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "Spanish"
+LangString TituloBienvenida ${LANG_SPANISH} "Athena Lector: tu rol en vivo, automático"
+LangString TituloBienvenida ${LANG_ENGLISH} "Athena Reader: your live role, automatically"
+LangString TextoBienvenida ${LANG_SPANISH} "Este programa opcional pone la insignia de tu rol en tu overlay de Athena mientras juegas, sin que aprietes nada.$\r$\n$\r$\nPrivacidad: solo mira la esquina del retrato de tu héroe en tu pantalla. No manda capturas, no lee tus archivos y no toca el juego. Política completa: https://soofiaa.github.io/athena-bot/privacy.html$\r$\n$\r$\nParte solo cuando enciendes Windows. Puedes desinstalarlo cuando quieras desde la Configuración de Windows.$\r$\n$\r$\nAl abrirlo por primera vez descarga los retratos de los héroes desde internet, una sola vez. Necesita internet para eso.$\r$\n$\r$\nToca Siguiente para instalarlo."
+LangString TextoBienvenida ${LANG_ENGLISH} "This optional program puts your role badge on your Athena overlay while you play, without you pressing anything.$\r$\n$\r$\nPrivacy: it only looks at your hero portrait corner on your screen. It sends no screenshots, reads none of your files, and does not touch the game. Full policy: https://soofiaa.github.io/athena-bot/privacy.html$\r$\n$\r$\nIt starts by itself when Windows starts. You can uninstall it any time from Windows Settings.$\r$\n$\r$\nThe first time it opens, it downloads the hero portraits from the internet, just once. It needs internet for that.$\r$\n$\r$\nClick Next to install it."
 
 Section "Athena Lector"
   SetOutPath "$INSTDIR"
@@ -42,7 +55,7 @@ Section "Athena Lector"
   ; Aparece en Configuración > Aplicaciones para desinstalar fácil.
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AthenaLector" "DisplayName" "Athena Lector"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AthenaLector" "UninstallString" '"$INSTDIR\Desinstalar.exe"'
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AthenaLector" "DisplayVersion" "1.0.0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AthenaLector" "DisplayVersion" "1.2.0"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AthenaLector" "Publisher" "Sofia Menzel"
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AthenaLector" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AthenaLector" "NoRepair" 1
@@ -59,7 +72,6 @@ Section "Uninstall"
   Delete "$APPDATA\AthenaLector\config.json"
   RMDir /r "$APPDATA\AthenaLector\plantillas"
   RMDir "$APPDATA\AthenaLector"
-  RMDir /r "$INSTDIR\plantillas"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\Athena Lector.lnk"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "AthenaLector"

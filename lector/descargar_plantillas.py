@@ -1,6 +1,11 @@
-"""Baja los retratos oficiales de OverFast para empaquetar el lector.
+"""Baja los retratos de héroes de OverFast, solo para pruebas.
 
-Uso en la compilación: python descargar_plantillas.py [carpeta]
+Herramienta de desarrollo: sirve para probar el detector en local o en
+CI (prueba_detector.py). Los retratos NO se empaquetan en el
+instalador; el lector los descarga solo en su primer arranque a la
+carpeta de datos del usuario.
+
+Uso: python descargar_plantillas.py [carpeta]
 """
 
 from __future__ import annotations
