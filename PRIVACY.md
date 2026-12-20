@@ -1,6 +1,6 @@
 # Política de Privacidad (Privacy Policy)
 
-*Última actualización: 31 de octubre de 2026*
+*Última actualización: 20 de diciembre de 2026*
 
 Esta Política de Privacidad describe cómo **Athena Bot** recopila, utiliza y almacena la información cuando se utiliza en Discord.
 
@@ -8,6 +8,7 @@ Esta Política de Privacidad describe cómo **Athena Bot** recopila, utiliza y a
 - **Datos de Discord:** El Bot procesa identificadores de mensajes, canales e interacciones necesarios para responder a los comandos de barra (`/`) y enviar avisos automáticos configurados.
 - **Estado y Configuración:** El Bot almacena datos técnicos internos necesarios para su funcionamiento (como los identificadores de parches ya notificados, artículos de la tienda previamente enviados y preferencias de idioma y configuración de avisos por servidor —canal, rol y categorías— y el BattleTag que cada usuario vincule voluntariamente con `/vincular`, que puede eliminar en cualquier momento con `/vincular quitar`) en un archivo de estado local (`data/state.json`). Si un usuario activa voluntariamente `/overlay`, también se guardan su token privado de enlace, su autorización de acceso al overlay si la dueña se la otorgó, la última foto de estadísticas públicas de la temporada y las partidas detectadas o registradas a mano para el widget, en `data/overlay.json`; puede borrarlos con `/overlay revocar`.
 - **Datos de Overwatch:** Al consultar perfiles mediante comandos como `/perfil` o `/rangos`, el Bot consulta la API pública OverFast. No almacenamos historiales privados de jugadores.
+- **Lector de rol en vivo (opcional):** Programa que la persona instala en su propio PC si quiere que la insignia de su overlay siga su rol en vivo. Mira solo la esquina del retrato del héroe en su pantalla, reconoce el héroe ahí mismo y envía a Athena solo héroe, rol y hora; ninguna captura sale de su computador ni se guarda. Athena guarda solo el rol en vivo más reciente y la huella (hash) de la clave del lector, revocable con `/overlay lector` → Apagar el lector o desinstalando el programa. Si el acceso al overlay vence, el lector deja de ser aceptado.
 
 ## 2. Uso de la Información
 La información recopilada se utiliza exclusivamente para:

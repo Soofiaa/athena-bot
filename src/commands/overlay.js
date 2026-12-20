@@ -21,15 +21,24 @@ const {
   revokeAccess,
   listAccess,
   createAdminSetupToken,
-  createReaderKey,
   revokeReaderKey,
+  approveReaderPair,
 } = require('../overlay');
 const { playerErrorMessage } = require('./perfil');
 
 const roleChoices = [
-  { name: 'Tanque', value: 'tank' },
-  { name: 'Daño', value: 'damage' },
-  { name: 'Apoyo', value: 'support' },
+  { name: 'Tanque', value: 'tank', name_localizations: { 'en-US': 'Tank', 'en-GB': 'Tank' } },
+  { name: 'Daño', value: 'damage', name_localizations: { 'en-US': 'Damage', 'en-GB': 'Damage' } },
+  { name: 'Apoyo', value: 'support', name_localizations: { 'en-US': 'Support', 'en-GB': 'Support' } },
+];
+// En /overlay rol la última opción es el programa que lee la pantalla.
+const roleModeChoices = [
+  ...roleChoices,
+  {
+    name: 'Automático con el lector',
+    value: 'lector',
+    name_localizations: { 'en-US': 'Automatic with the reader', 'en-GB': 'Automatic with the reader' },
+  },
 ];
 const resultChoices = [
   { name: 'Ganada', value: 'win' },
@@ -71,6 +80,7 @@ function activationGuide(label, url) {
     '• La franja alterna sola entre tus últimas 10 y tu récord de temporada.',
     '',
     '**Comandos útiles**',
+    '• `/overlay lector` — opcional: un programita para tu PC que pone la insignia de tu rol en vivo, automático en cada partida.',
     '• `/overlay rol` — cambia el rol del emblema o vuelve al automático.',
     '• `/overlay idioma` — pone el overlay en español o inglés.',
     '• `/overlay estado` — revisa cómo va tu overlay.',
@@ -103,9 +113,9 @@ module.exports = {
     .addSubcommand((s) => s.setName('enlace').setDescription('Muestra tu enlace privado para OBS'))
     .addSubcommand((s) => s
       .setName('rol')
-      .setDescription('Cambia el rol del emblema al instante o vuelve al automático')
+      .setDescription('Rol fijo del emblema, o automático con el lector que lee tu pantalla')
       .addStringOption((o) => o.setName('rol').setDescription('Rol a mostrar').setRequired(true)
-        .addChoices(...roleChoices, { name: 'Automático', value: 'auto' })))
+        .addChoices(...roleModeChoices)))
     .addSubcommand((s) => s
       .setName('registrar')
       .setDescription('Registra una partida a mano para que aparezca al instante')
@@ -122,9 +132,14 @@ module.exports = {
     .addSubcommand((s) => s.setName('revocar').setDescription('Revoca tu enlace y borra tu overlay'))
     .addSubcommand((s) => s
       .setName('lector')
-      .setDescription('Clave del lector local de héroe/rol (solo la dueña, en prueba)')
-      .addStringOption((o) => o.setName('accion').setDescription('Crear una clave nueva o revocar la actual')
-        .addChoices({ name: 'Crear clave', value: 'crear' }, { name: 'Revocar clave', value: 'revocar' })))
+      .setDescription('Lector opcional que pone el rol de tu insignia en vivo, automático')
+      .addStringOption((o) => o.setName('accion').setDescription('Descargar el lector, vincularlo con su código o apagarlo')
+        .addChoices(
+          { name: 'Descargar el lector', value: 'descargar', name_localizations: { 'en-US': 'Download the reader', 'en-GB': 'Download the reader' } },
+          { name: 'Vincular con código', value: 'vincular', name_localizations: { 'en-US': 'Link with code', 'en-GB': 'Link with code' } },
+          { name: 'Apagar el lector', value: 'revocar', name_localizations: { 'en-US': 'Turn the reader off', 'en-GB': 'Turn the reader off' } },
+        ))
+      .addStringOption((o) => o.setName('codigo').setDescription('Código que muestra el lector, por ejemplo ABCD-2345')))
     .addSubcommandGroup((g) => g
       .setName('acceso')
       .setDescription('Administra quién puede usar el overlay (solo la dueña)')
@@ -268,31 +283,80 @@ module.exports = {
 
 
     if (sub === 'lector') {
-      if (!isOwner(userId)) {
-        await interaction.reply({ content: 'El lector de héroe está en prueba solo para la dueña del bot.', ephemeral: true });
-        return;
-      }
-      if (interaction.options.getString('accion') === 'revocar') {
+      const en = record.lang === 'en';
+      const accion = interaction.options.getString('accion') || 'descargar';
+      if (accion === 'revocar') {
         revokeReaderKey(userId);
-        await interaction.reply({ content: '✅ Clave del lector revocada. El overlay vuelve al rol automático de siempre.', ephemeral: true });
+        await interaction.reply({
+          content: en
+            ? '✅ Reader turned off. Your overlay goes back to the usual automatic role. You can also uninstall the program from Windows Settings.'
+            : '✅ Lector apagado. Tu overlay vuelve al rol automático de siempre. También puedes desinstalar el programa desde la Configuración de Windows.',
+          ephemeral: true,
+        });
         return;
       }
-      const key = createReaderKey(userId);
-      const base = (process.env.OVERLAY_PUBLIC_URL || '').replace(/\/$/, '');
-      const content = [
-        '🔑 **Clave de tu lector de héroe** (nueva; la anterior dejó de funcionar)',
-        '',
-        'Pégala una sola vez en el archivo `lector-config.json` de la carpeta del lector, así:',
-        '```json',
-        JSON.stringify({ servidor: base, clave: key }, null, 2),
-        '```',
-        'No la compartas: quien la tenga puede cambiar el rol que muestra tu overlay. Para matarla, usa `/overlay lector` con la opción Revocar clave.',
-      ].join('\n');
+      if (accion === 'vincular') {
+        const codigo = interaction.options.getString('codigo');
+        if (!codigo) {
+          await interaction.reply({
+            content: en
+              ? 'Open the reader on your PC: it shows a code like ABCD-2345. Then use `/overlay lector` with **Link with code** and paste that code.'
+              : 'Abre el lector en tu PC: muestra un código como ABCD-2345. Después usa `/overlay lector` con **Vincular con código** y pega ese código.',
+            ephemeral: true,
+          });
+          return;
+        }
+        const result = approveReaderPair(userId, codigo);
+        await interaction.reply({
+          content: result.ok
+            ? (en
+              ? '✅ Linked. The reader on your PC connects by itself in a few seconds; from then on your badge follows your role live, with nothing to press.'
+              : '✅ Vinculado. El lector de tu PC se conecta solo en unos segundos; desde ahí tu insignia sigue tu rol en vivo, sin apretar nada.')
+            : (en
+              ? 'That code did not work: it may have expired (they last 10 minutes) or been typed wrong. Check the code in the reader window and try again.'
+              : 'Ese código no funcionó: puede haber vencido (duran 10 minutos) o estar mal copiado. Revisa el código en la ventana del lector e inténtalo de nuevo.'),
+          ephemeral: true,
+        });
+        return;
+      }
+      const downloadUrl = process.env.LECTOR_DOWNLOAD_URL
+        || 'https://github.com/Soofiaa/athena-bot/releases/latest/download/Athena-Lector-Setup.exe';
+      const content = en
+        ? [
+          '🎯 **Athena reader: your badge follows your role live** (optional)',
+          '',
+          'Without it, Athena learns your role after the match, with a delay. With the reader, the badge changes by itself while you play. It only looks at the hero portrait corner of your screen, on your PC, and sends Athena just your hero and role. No screenshots leave your computer.',
+          '',
+          `⬇️ Download: ${downloadUrl}`,
+          '',
+          '**Install (once)**',
+          '1. Double-click the downloaded file and accept. It installs just for your user, no admin needed.',
+          '2. Windows may warn about an unknown publisher: click **More info** → **Run anyway**. That happens because the program is new and unsigned.',
+          '3. The reader opens and shows a code. In Discord use `/overlay lector`, pick **Link with code** and paste it.',
+          '4. Done: it starts with Windows and works by itself in every match.',
+          '',
+          'To turn it off: `/overlay lector` → **Turn the reader off**, or uninstall it from Windows Settings. Your overlay keeps working either way.',
+        ].join('\n')
+        : [
+          '🎯 **Lector de Athena: tu insignia sigue tu rol en vivo** (opcional)',
+          '',
+          'Sin el lector, Athena sabe tu rol después de la partida, con retraso. Con el lector, la insignia cambia sola mientras juegas. Solo mira la esquina del retrato de tu héroe en tu pantalla, en tu PC, y le avisa a Athena solo tu héroe y tu rol. Ninguna captura sale de tu computador.',
+          '',
+          `⬇️ Descarga: ${downloadUrl}`,
+          '',
+          '**Instalar (una sola vez)**',
+          '1. Doble clic al archivo descargado y acepta. Se instala solo para tu usuario, sin pedir administrador.',
+          '2. Windows puede avisar de un editor desconocido: toca **Más información** → **Ejecutar de todas formas**. Pasa porque el programa es nuevo y no tiene firma pagada.',
+          '3. El lector se abre y muestra un código. En Discord usa `/overlay lector`, elige **Vincular con código** y pégalo.',
+          '4. Listo: parte con Windows y funciona solo en cada partida.',
+          '',
+          'Para apagarlo: `/overlay lector` → **Apagar el lector**, o desinstálalo desde la Configuración de Windows. Tu overlay sigue funcionando igual.',
+        ].join('\n');
       const sent = await sendSensitive(interaction, content);
       await interaction.reply({
         content: sent
-          ? '📩 Te mandé la clave del lector por mensaje privado.'
-          : `No pude mandarte un DM (¿los tienes cerrados?). Te la dejo aquí, solo la ves tú:\n${content}`,
+          ? (en ? '📩 I sent you the reader download and steps by private message.' : '📩 Te mandé la descarga del lector y los pasos por mensaje privado.')
+          : `${en ? 'I could not DM you (are DMs closed?). Here it is, only you can see it:' : 'No pude mandarte un DM (¿los tienes cerrados?). Te lo dejo aquí, solo lo ves tú:'}\n${content}`,
         ephemeral: true,
       });
       return;
@@ -324,13 +388,23 @@ module.exports = {
 
     if (sub === 'rol') {
       const role = interaction.options.getString('rol');
+      const en = record.lang === 'en';
       setRole(userId, role);
-      await interaction.reply({
-        content: role === 'auto'
-          ? '✅ El emblema volverá a cambiar solo según el rol que juegues.'
-          : '✅ Rol del emblema cambiado. Quedará fijo hasta que elijas Automático.',
-        ephemeral: true,
-      });
+      let content;
+      if (role === 'lector') {
+        content = record.readerKeyHash
+          ? (en
+            ? '✅ Automatic with the reader: your badge follows the role the program detects on your screen, live in every match. If it sends no signal, the usual delayed role takes over.'
+            : '✅ Automático con el lector: tu insignia sigue el rol que el programa detecte en tu pantalla, en vivo en cada partida. Si no llega señal, manda el rol tardío de siempre.')
+          : (en
+            ? '✅ Automatic with the reader is on, but you have not linked the reader yet, so for now the badge uses the usual delayed role.\nTo get it live: use `/overlay lector` → **Download the reader**, install it with a double click, and link it with the code it shows. It takes a minute, once.'
+            : '✅ Automático con el lector quedó activado, pero todavía no vinculas el lector, así que por ahora la insignia usa el rol tardío de siempre.\nPara tenerla en vivo: usa `/overlay lector` → **Descargar el lector**, instálalo con doble clic y vincúlalo con el código que muestra. Es un minuto, una sola vez.');
+      } else {
+        content = en
+          ? '✅ Badge role fixed. The reader will not change it until you pick **Automatic with the reader** again.'
+          : '✅ Rol del emblema fijo. El lector no lo va a cambiar hasta que vuelvas a elegir **Automático con el lector**.';
+      }
+      await interaction.reply({ content, ephemeral: true });
       return;
     }
 

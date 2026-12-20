@@ -30,8 +30,8 @@
 <article class="doc">
 <h1 data-lang="es">Política de Privacidad</h1>
 <h1 data-lang="en">Privacy Policy</h1>
-        <span class="updated" data-lang="es">Última actualización: 17 de diciembre de 2026</span>
-<span class="updated" data-lang="en">Last updated: December 17, 2026</span>
+        <span class="updated" data-lang="es">Última actualización: 20 de diciembre de 2026</span>
+<span class="updated" data-lang="en">Last updated: December 20, 2026</span>
 
         <p data-lang="es">Esta Política de Privacidad describe cómo <strong>Athena Bot</strong> recopila, utiliza y almacena la información cuando se utiliza en Discord.</p>
 <p data-lang="en">This Privacy Policy describes how <strong>Athena Bot</strong> collects, uses and stores information when it is used on Discord.</p>
@@ -45,6 +45,10 @@
 <li data-lang="en"><strong>State and settings:</strong> The Bot stores internal technical data (IDs of patches already announced, shop items already sent, per-server language and notice preferences —channel, role and categories— and the BattleTag each user voluntarily links with <code>/vincular</code>, which they can remove at any time with <code>/vincular quitar</code>) in a local state file (<code>data/state.json</code>).</li>
             <li data-lang="es"><strong>Datos de Overwatch:</strong> Al consultar perfiles mediante comandos como <code>/perfil</code> o <code>/rangos</code>, el Bot consulta la API pública OverFast. No almacenamos historiales privados de jugadores.</li>
 <li data-lang="en"><strong>Overwatch data:</strong> When you look up profiles with commands such as <code>/perfil</code> or <code>/rangos</code>, the Bot queries the public OverFast API. We do not store players' private histories.</li>
+            <li data-lang="es"><strong>Overlay para OBS (opcional, con autorización):</strong> Si activas el overlay, se guardan tu enlace privado, tu autorización y su vencimiento, la última foto de tus estadísticas públicas de temporada y las partidas detectadas o registradas a mano para el widget, en un archivo local del servidor (<code>data/overlay.json</code>). Puedes borrarlos con <code>/overlay revocar</code>; al vencer o quitarse tu acceso, el enlace deja de funcionar.</li>
+<li data-lang="en"><strong>OBS overlay (optional, with approval):</strong> If you activate the overlay, we store your private link, your approval and its expiry, the latest snapshot of your public season stats and the matches detected or registered by hand for the widget, in a local server file (<code>data/overlay.json</code>). You can delete them with <code>/overlay revocar</code>; when your access expires or is removed, the link stops working.</li>
+            <li data-lang="es"><strong>Lector de rol en vivo (opcional):</strong> Es un programa que instalas en tu propio PC si quieres que la insignia siga tu rol en vivo. Mira solo la esquina del retrato de tu héroe en tu pantalla, reconoce el héroe ahí mismo y le envía a Athena solo tu héroe, tu rol y la hora. Ninguna captura de pantalla sale de tu computador ni se guarda en ninguna parte. Athena guarda únicamente tu rol en vivo más reciente y una clave del lector en forma de huella (hash), revocable con <code>/overlay lector</code> → <strong>Apagar el lector</strong> o desinstalando el programa. Si tu acceso al overlay vence, el lector deja de ser aceptado.</li>
+<li data-lang="en"><strong>Live role reader (optional):</strong> A program you install on your own PC if you want the badge to follow your role live. It only looks at the hero portrait corner of your screen, recognizes the hero right there, and sends Athena just your hero, your role and the time. No screenshot leaves your computer or is stored anywhere. Athena keeps only your most recent live role and a fingerprint (hash) of the reader key, which you can revoke with <code>/overlay reader</code> → <strong>Turn the reader off</strong> or by uninstalling the program. If your overlay access expires, the reader stops being accepted.</li>
         </ul>
 
         <h2 data-lang="es">2. Uso de la Información</h2>

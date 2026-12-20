@@ -23,7 +23,7 @@ let heroesCache = { time: 0, byKey: {} };
 let notifyFailure = null;
 
 function emptyStore() {
-  return { overlays: {}, access: {}, requests: [] };
+  return { overlays: {}, access: {}, requests: [], readerPairs: [] };
 }
 
 function loadStore() {
@@ -33,6 +33,7 @@ function loadStore() {
     storeCache = data && typeof data.overlays === 'object' ? data : emptyStore();
     if (!storeCache.access || typeof storeCache.access !== 'object') storeCache.access = {};
     if (!Array.isArray(storeCache.requests)) storeCache.requests = [];
+    if (!Array.isArray(storeCache.readerPairs)) storeCache.readerPairs = [];
   } catch {
     storeCache = emptyStore();
   }
@@ -390,6 +391,7 @@ function createOverlay({ userId, player, platform = 'pc', role = 'support', lang
     role: ROLES_LIST.includes(role) ? role : 'support',
     lang: lang === 'en' ? 'en' : lang === 'es' ? 'es' : (previous?.lang === 'en' ? 'en' : 'es'),
     autoRole: true,
+    readerMode: previous?.readerMode !== false,
     manualRoleAt: null,
     token: previous?.token || newToken(),
     readerKeyHash: previous?.readerKeyHash || null,
@@ -459,15 +461,21 @@ function setLangOverlay(userId, lang) {
   return record;
 }
 
+// Modos del emblema: un rol fijo manda y apaga el modo lector hasta que
+// la persona vuelva a elegirlo; el modo lector (última opción de
+// /overlay rol) sigue lo que detecte el programa que lee la pantalla,
+// con el rol tardío de siempre como respaldo si no hay señal fresca.
 function setRole(userId, role) {
   const record = getOverlay(userId);
   if (!record) return null;
-  if (role === 'auto') {
+  if (role === 'lector' || role === 'auto') {
     record.autoRole = true;
+    record.readerMode = true;
     record.manualRoleAt = null;
   } else if (ROLES_LIST.includes(role)) {
     record.role = role;
     record.autoRole = false;
+    record.readerMode = false;
     record.manualRoleAt = new Date().toISOString();
     record.liveRole = null; // el cambio manual manda sobre el lector
   } else return null;
@@ -510,6 +518,84 @@ function findByReaderKey(key) {
   return record && hasAccess(record.userId) ? record : null;
 }
 
+// Vinculación del lector sin pegar claves (instalador de un clic):
+// el programa pide un código corto, la persona lo aprueba en Discord con
+// /overlay lector y el programa reclama su clave sola. El código visible
+// y el secreto del programa se guardan como hash; la clave del lector se
+// crea recién al reclamar, así nunca queda en claro en el servidor.
+// Solo personas con overlay autorizado y vigente pueden aprobar.
+const READER_PAIR_TTL_MS = 10 * 60 * 1000;
+const PAIR_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sin O/0/I/1/L
+
+function pairHash(value) {
+  return crypto.createHash('sha256').update(String(value)).digest('hex');
+}
+
+function normalizePairCode(code) {
+  return String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function pruneReaderPairs(now = Date.now()) {
+  const store = loadStore();
+  const before = store.readerPairs.length;
+  store.readerPairs = store.readerPairs.filter((p) => p.expiresAt > now);
+  if (store.readerPairs.length !== before) saveStore();
+}
+
+function startReaderPair(now = Date.now()) {
+  pruneReaderPairs(now);
+  const store = loadStore();
+  if (store.readerPairs.length >= 50) return null;
+  let userCode = '';
+  for (let i = 0; i < 8; i++) userCode += PAIR_ALPHABET[crypto.randomInt(PAIR_ALPHABET.length)];
+  const deviceCode = crypto.randomBytes(24).toString('base64url');
+  store.readerPairs.push({
+    userCodeHash: pairHash(userCode),
+    deviceHash: pairHash(deviceCode),
+    userId: null,
+    createdAt: now,
+    expiresAt: now + READER_PAIR_TTL_MS,
+  });
+  saveStore();
+  return {
+    userCode: `${userCode.slice(0, 4)}-${userCode.slice(4)}`,
+    deviceCode,
+    expiresInSeconds: READER_PAIR_TTL_MS / 1000,
+  };
+}
+
+function approveReaderPair(userId, code, now = Date.now()) {
+  pruneReaderPairs(now);
+  if (!hasAccess(userId) || !getOverlay(userId)) return { ok: false, reason: 'sin-acceso' };
+  const normalized = normalizePairCode(code);
+  if (normalized.length !== 8) return { ok: false, reason: 'codigo' };
+  const store = loadStore();
+  const pair = store.readerPairs.find((p) => p.userCodeHash === pairHash(normalized) && !p.userId);
+  if (!pair) return { ok: false, reason: 'codigo' };
+  // Una sola vinculación pendiente por persona: la nueva reemplaza a la vieja.
+  store.readerPairs = store.readerPairs.filter((p) => p === pair || p.userId !== String(userId));
+  pair.userId = String(userId);
+  pair.approvedAt = now;
+  saveStore();
+  return { ok: true };
+}
+
+function claimReaderPair(deviceCode, now = Date.now()) {
+  pruneReaderPairs(now);
+  const store = loadStore();
+  const index = store.readerPairs.findIndex((p) => p.deviceHash === pairHash(deviceCode || ''));
+  if (index < 0) return { status: 'vencido' };
+  const pair = store.readerPairs[index];
+  if (!pair.userId) return { status: 'esperando' };
+  store.readerPairs.splice(index, 1);
+  saveStore();
+  // Si el acceso venció o se revocó entre aprobar y reclamar, no hay clave.
+  if (!hasAccess(pair.userId) || !getOverlay(pair.userId)) return { status: 'sin-acceso' };
+  const key = createReaderKey(pair.userId);
+  const record = getOverlay(pair.userId);
+  return { status: 'ok', key, lang: record.lang === 'en' ? 'en' : 'es' };
+}
+
 function reportLiveRole(record, { hero, role } = {}, now = Date.now()) {
   if (!record || !ROLES_LIST.includes(role)) return null;
   const cleanHero = String(hero || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40) || null;
@@ -522,7 +608,7 @@ function reportLiveRole(record, { hero, role } = {}, now = Date.now()) {
 // está en automático; si no, el rol guardado de siempre.
 function effectiveRole(record, now = Date.now()) {
   const live = record.liveRole;
-  if (record.autoRole && live && ROLES_LIST.includes(live.role)
+  if (record.autoRole && record.readerMode !== false && live && ROLES_LIST.includes(live.role)
       && now - new Date(live.at).getTime() < LIVE_ROLE_TTL_MS) {
     return live.role;
   }
@@ -813,6 +899,36 @@ function startOverlayServer({ port = Number(process.env.OVERLAY_PORT || 8787), h
     }
     if (await handleAdmin(req, res, url)) return;
 
+    // Vinculación del lector: el programa pide código y después reclama
+    // su clave. Sin datos de la persona hasta que aprueba en Discord.
+    if (url.pathname === '/lector/vincular/iniciar' || url.pathname === '/lector/vincular/estado') {
+      if (req.method !== 'POST') {
+        res.writeHead(405, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false }));
+        return;
+      }
+      let body = '';
+      req.on('data', (chunk) => { body += chunk; if (body.length > 4096) req.destroy(); });
+      req.on('end', () => {
+        if (url.pathname === '/lector/vincular/iniciar') {
+          const pair = startReaderPair();
+          res.writeHead(pair ? 200 : 429, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(pair
+            ? { ok: true, codigo: pair.userCode, secreto: pair.deviceCode, expiraEnSegundos: pair.expiresInSeconds }
+            : { ok: false }));
+          return;
+        }
+        let parsed = {};
+        try { parsed = JSON.parse(body || '{}'); } catch { parsed = {}; }
+        const claim = claimReaderPair(parsed.secreto);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(claim.status === 'ok'
+          ? { ok: true, estado: 'ok', clave: claim.key, idioma: claim.lang }
+          : { ok: true, estado: claim.status }));
+      });
+      return;
+    }
+
     const lectorMatch = url.pathname.match(/^\/lector\/([^/]+)$/);
     if (lectorMatch) {
       if (req.method !== 'POST') {
@@ -912,6 +1028,10 @@ module.exports = {
   createReaderKey,
   revokeReaderKey,
   findByReaderKey,
+  startReaderPair,
+  approveReaderPair,
+  claimReaderPair,
+  READER_PAIR_TTL_MS,
   reportLiveRole,
   effectiveRole,
   LIVE_ROLE_TTL_MS,
