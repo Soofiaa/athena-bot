@@ -463,8 +463,10 @@ function setLangOverlay(userId, lang) {
 
 // Modos del emblema: un rol fijo manda y apaga el modo lector hasta que
 // la persona vuelva a elegirlo; el modo lector (última opción de
-// /overlay rol) sigue lo que detecte el programa que lee la pantalla,
-// con el rol tardío de siempre como respaldo si no hay señal fresca.
+// /overlay rol) sigue lo que detecte el programa que lee la pantalla.
+// El último rol detectado persiste: si se cierra el juego o el lector,
+// la insignia se queda en ese rol hasta que el lector detecte otro o la
+// persona elija un rol fijo. Sin detección nunca, manda el rol tardío.
 function setRole(userId, role) {
   const record = getOverlay(userId);
   if (!record) return null;
@@ -477,7 +479,8 @@ function setRole(userId, role) {
     record.autoRole = false;
     record.readerMode = false;
     record.manualRoleAt = new Date().toISOString();
-    record.liveRole = null; // el cambio manual manda sobre el lector
+    // El rol fijo manda, pero el último rol del lector se conserva:
+    // al volver a «Automático con el lector» se retoma tal cual.
   } else return null;
   saveStore();
   return record;
@@ -486,8 +489,8 @@ function setRole(userId, role) {
 // Lector local de héroe/rol (Fase 2, prueba de la dueña): un programa en
 // su PC reconoce el héroe en el HUD y avisa solo héroe+rol. Clave propia,
 // separada del enlace de OBS, guardada como hash y revocable sin tocar
-// el overlay. El rol en vivo vence si deja de llegar señal.
-const LIVE_ROLE_TTL_MS = 90 * 1000;
+// el overlay. El último rol detectado se guarda en los datos del
+// overlay y no vence: sobrevive a cerrar el juego, el lector y Athena.
 
 function createReaderKey(userId) {
   const record = getOverlay(userId);
@@ -503,7 +506,8 @@ function revokeReaderKey(userId) {
   if (!record) return false;
   const had = Boolean(record.readerKeyHash);
   record.readerKeyHash = null;
-  record.liveRole = null;
+  // Apagar el lector corta la clave, no la insignia: se queda en el
+  // último rol detectado hasta que la persona elija otro modo.
   saveStore();
   return had;
 }
@@ -604,12 +608,12 @@ function reportLiveRole(record, { hero, role } = {}, now = Date.now()) {
   return record.liveRole;
 }
 
-// Rol que muestra el widget: el del lector si hay señal fresca y el rol
-// está en automático; si no, el rol guardado de siempre.
-function effectiveRole(record, now = Date.now()) {
+// Rol que muestra el widget: en modo lector, el último rol detectado,
+// aunque la señal sea vieja (juego o lector cerrados). Sin detección
+// nunca, o con rol fijo, manda el rol guardado de siempre.
+function effectiveRole(record) {
   const live = record.liveRole;
-  if (record.autoRole && record.readerMode !== false && live && ROLES_LIST.includes(live.role)
-      && now - new Date(live.at).getTime() < LIVE_ROLE_TTL_MS) {
+  if (record.autoRole && record.readerMode !== false && live && ROLES_LIST.includes(live.role)) {
     return live.role;
   }
   return record.role;
@@ -1056,7 +1060,6 @@ module.exports = {
   READER_PAIR_TTL_MS,
   reportLiveRole,
   effectiveRole,
-  LIVE_ROLE_TTL_MS,
   setLangOverlay,
   detectMatches,
   applySnapshot,

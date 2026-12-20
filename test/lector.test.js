@@ -18,7 +18,6 @@ const {
   claimReaderPair,
   grantAccess,
   revokeAccess,
-  LIVE_ROLE_TTL_MS,
 } = require('../src/overlay');
 
 function snapshot() {
@@ -37,7 +36,7 @@ function snapshot() {
   };
 }
 
-test('lector: clave propia, rol en vivo fresco manda y vencido vuelve al de siempre', () => {
+test('lector: clave propia y el último rol detectado persiste aunque la señal sea vieja', () => {
   createOverlay({ userId: 'owner-1', player: { id: 'Nombre-1234', label: 'Nombre#1234' }, role: 'support', snapshot: snapshot() });
   const key = createReaderKey('owner-1');
   assert.ok(key.length >= 20);
@@ -52,8 +51,10 @@ test('lector: clave propia, rol en vivo fresco manda y vencido vuelve al de siem
   assert.equal(effectiveRole(record, now + 1000), 'tank');
   assert.equal(displayData(record, {}, now + 1000).role, 'tank');
   assert.equal(displayData(record, {}, now + 1000).rank.label.includes('2'), true);
-  // Sin señal por un rato: vuelve al rol guardado.
-  assert.equal(effectiveRole(record, now + LIVE_ROLE_TTL_MS + 1000), 'support');
+  // Cerrar el juego o el lector no mueve la insignia: señal de hace
+  // días y sigue en tanque.
+  assert.equal(effectiveRole(record, now + 7 * 24 * 60 * 60 * 1000), 'tank');
+  assert.equal(displayData(record, {}, now + 7 * 24 * 60 * 60 * 1000).role, 'tank');
   // Rol inválido no se acepta.
   assert.equal(reportLiveRole(record, { hero: 'x', role: 'healer' }, now), null);
 });
@@ -67,7 +68,9 @@ test('lector: el cambio manual manda y revocar la clave corta la señal', () => 
   reportLiveRole(record, { hero: 'ana', role: 'support' });
   assert.equal(effectiveRole(record), 'support');
   assert.equal(revokeReaderKey('owner-1'), true);
-  assert.equal(record.liveRole, null);
+  // Apagar el lector corta la clave, no la insignia.
+  assert.equal(record.liveRole.role, 'support');
+  assert.equal(effectiveRole(record), 'support');
 });
 
 test('lector: vinculación por código, solo con acceso vigente y de un solo uso', () => {
@@ -108,12 +111,12 @@ test('lector: /overlay rol fijo apaga el modo lector y la última opción lo rea
   setRole('owner-1', 'support');
   reportLiveRole(record, { hero: 'tracer', role: 'damage' });
   assert.equal(effectiveRole(record), 'support');
-  // Volver a la última opción reactiva el modo lector.
+  // Volver a la última opción retoma el último rol del lector sin
+  // esperar una detección nueva (la de daño llegó con rol fijo puesto).
   setRole('owner-1', 'lector');
-  reportLiveRole(record, { hero: 'tracer', role: 'damage' });
   assert.equal(effectiveRole(record), 'damage');
-  // Sin señal fresca, respaldo tardío de siempre.
-  assert.equal(effectiveRole(record, Date.now() + LIVE_ROLE_TTL_MS + 1000), 'support');
+  // Y se queda ahí aunque pase mucho tiempo sin señal.
+  assert.equal(effectiveRole(record, Date.now() + 30 * 24 * 60 * 60 * 1000), 'damage');
 });
 
 test('lector: endpoint POST /lector acepta la clave y rechaza inventadas', async () => {
@@ -171,4 +174,25 @@ test('lector: pegar un código vincula aunque accion diga descargar', () => {
   assert.equal(accionLector('descargar', null), 'descargar');
   assert.equal(accionLector('revocar', null), 'revocar');
   assert.equal(accionLector(null, null), 'descargar');
+});
+
+test('lector: el último rol sobrevive a un reinicio de Athena (datos en disco)', () => {
+  const { execFileSync } = require('node:child_process');
+  const record = getOverlay('owner-1');
+  setRole('owner-1', 'lector');
+  reportLiveRole(record, { hero: 'dva', role: 'tank' }, Date.now() - 60 * 60 * 1000);
+  // Proceso nuevo, sin memoria compartida: lee solo el archivo de datos.
+  const out = execFileSync(process.execPath, ['-e', `
+    const { getOverlay, effectiveRole } = require('./src/overlay');
+    console.log(effectiveRole(getOverlay('owner-1')));
+  `], { cwd: process.cwd(), env: process.env, encoding: 'utf8' });
+  assert.equal(out.trim(), 'tank');
+});
+
+test('lector: sin detección nunca, manda el rol de siempre', () => {
+  grantAccess('user-3', 'owner-1', 'none');
+  createOverlay({ userId: 'user-3', player: { id: 'Tres-1', label: 'Tres#1' }, role: 'damage', snapshot: snapshot() });
+  setRole('user-3', 'lector');
+  assert.equal(getOverlay('user-3').liveRole, null);
+  assert.equal(effectiveRole(getOverlay('user-3')), 'damage');
 });
