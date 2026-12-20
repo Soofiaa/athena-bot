@@ -80,9 +80,10 @@ footer .wrap{padding-top:28px;padding-bottom:40px;display:flex;flex-wrap:wrap;al
 .support-tag{font:600 11px/1 'Inter',system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#B2ABC4;margin:0 0 6px}
 .support-card h3{margin:0 0 8px;font:600 26px/1.2 Georgia,'Times New Roman',serif;color:#ECE8F2;text-transform:none;letter-spacing:0}
 .support-card p{color:#B2ABC4;line-height:1.55;margin:0 0 16px}
-.support-card .btn{display:inline-flex;align-items:center;min-height:48px;padding:0 28px;text-decoration:none;font:700 16px/1 'Inter',system-ui,sans-serif;letter-spacing:.02em;text-transform:none;border:2px solid #E8B04B;border-radius:2px;color:#14121C;background:#E8B04B;clip-path:none}
-.support-card .btn:hover{border-color:#F2C46D;color:#14121C;background:#F2C46D}
+.support-row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.support-card .btn{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 24px;text-decoration:none;font:700 15px/1 'Inter',system-ui,sans-serif;letter-spacing:.02em;text-transform:none;border:2px solid #E8B04B;border-radius:8px;color:#5C3A12;background:#E8B04B;clip-path:none}
+.support-card .btn:hover{border-color:#F2C46D;color:#5C3A12;background:#F2C46D}
+.support-card .btn.ig{border:none;color:#fff;background:linear-gradient(45deg,#F9CE34,#EE2A7B,#6228D7)}
+.support-card .btn.ig:hover{color:#fff;filter:brightness(1.08)}
+.support-card .btn svg{width:18px;height:18px;flex:none}
 
-.support-ig{margin:16px 0 0}
-.support-ig a{color:#ECE8F2;font:600 15px/1.4 'Inter',system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px}
-.support-ig a:hover{color:#F2C46D}
