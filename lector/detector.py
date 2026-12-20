@@ -187,22 +187,62 @@ def buscar_zona(
 
 
 class Estabilizador:
-    """Exige dos lecturas seguras iguales seguidas antes de cambiar el rol."""
+    """Fija el rol dentro de la partida y exige lecturas seguidas.
 
-    def __init__(self, lecturas: int = 2):
+    Una lectura por segundo. Cambiar de héroe dentro del mismo rol toma
+    dos lecturas. Cambiar de rol, en cambio, no puede pasar por una
+    repetición de muerte o por espectar a un compañero: exige haber
+    salido de la partida (20 s sin retrato seguro, menú o fin de
+    partida) y recién ahí dos lecturas del rol nuevo. Como respaldo
+    para la cola abierta, donde sí se cambia de rol en partida, 45 s
+    seguidos viendo el otro rol también lo cambian: ninguna repetición
+    dura eso.
+    """
+
+    def __init__(
+        self,
+        lecturas: int = 2,
+        sin_retrato_para_soltar: int = 20,
+        otro_rol_sostenido: int = 45,
+    ):
         self.lecturas = lecturas
+        self.sin_retrato_para_soltar = sin_retrato_para_soltar
+        self.otro_rol_sostenido = otro_rol_sostenido
         self.actual: tuple[str, str] | None = None
         self._candidata: tuple[str, str] | None = None
         self._cuenta = 0
+        self._sin_retrato = 0
+        self._otro_rol = 0
 
     def alimentar(self, deteccion: Deteccion) -> tuple[str, str] | None:
         if not deteccion.segura:
             self._candidata, self._cuenta = None, 0
+            self._otro_rol = 0
+            self._sin_retrato += 1
+            if self._sin_retrato >= self.sin_retrato_para_soltar:
+                # Menú o fin de partida: el rol queda libre para la
+                # próxima partida. Sin latido, Athena vuelve sola al
+                # rol de siempre.
+                self.actual = None
             return self.actual
+        self._sin_retrato = 0
         candidata = (deteccion.rol, deteccion.heroe)  # type: ignore[assignment]
         if candidata == self.actual:
-            self._candidata, self._cuenta = None, 0
+            self._candidata, self._cuenta, self._otro_rol = None, 0, 0
             return self.actual
+        if self.actual is not None and candidata[0] != self.actual[0]:
+            # Otro rol con el rol fijado: repetición, espectando o
+            # cola abierta. Solo manda si se sostiene 45 s seguidos.
+            self._otro_rol += 1
+            if candidata == self._candidata:
+                self._cuenta += 1
+            else:
+                self._candidata, self._cuenta = candidata, 1
+            if self._otro_rol >= self.otro_rol_sostenido and self._cuenta >= self.lecturas:
+                self.actual = candidata
+                self._candidata, self._cuenta, self._otro_rol = None, 0, 0
+            return self.actual
+        self._otro_rol = 0
         if candidata == self._candidata:
             self._cuenta += 1
         else:

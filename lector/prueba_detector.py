@@ -75,6 +75,49 @@ def main() -> int:
     else:
         print("✓ estabilizador exige dos lecturas seguidas")
 
+    # Repetición de muerte / espectar: el rol fijado no cambia.
+    fijado = Estabilizador()
+    dva = Deteccion("dva", "tanque", 0.95, 0.10)
+    kiriko = Deteccion("kiriko", "apoyo", 0.95, 0.10)
+    for d in (ana, ana):
+        fijado.alimentar(d)
+    repeticion = [fijado.alimentar(dva) for _ in range(10)]
+    vuelta = [fijado.alimentar(ana) for _ in range(2)]
+    if set(repeticion + vuelta) != {("apoyo", "ana")}:
+        fallas.append(f"repetición cambió el rol: {repeticion} {vuelta}")
+        print("✗ repetición de muerte cambia el rol fijado")
+    else:
+        print("✓ repetición/espectar no cambia el rol fijado")
+
+    # Cambio de héroe dentro del mismo rol: sí se detecta.
+    cambio = [fijado.alimentar(kiriko) for _ in range(2)]
+    if cambio[-1] != ("apoyo", "kiriko"):
+        fallas.append(f"cambio mismo rol: {cambio}")
+        print("✗ cambio de héroe en el mismo rol no se detecta")
+    else:
+        print("✓ cambio de héroe en el mismo rol se detecta")
+
+    # Salir de la partida (20 s sin retrato) suelta el rol.
+    for _ in range(20):
+        fijado.alimentar(nada)
+    nueva = [fijado.alimentar(dva) for _ in range(2)]
+    if nueva[-1] != ("tanque", "dva"):
+        fallas.append(f"tras menú no cambia de rol: {nueva}")
+        print("✗ tras salir de la partida no cambia de rol")
+    else:
+        print("✓ tras salir de la partida el rol puede cambiar")
+
+    # Cola abierta: otro rol sostenido 45 s también cambia.
+    abierta = Estabilizador()
+    for d in (ana, ana):
+        abierta.alimentar(d)
+    sostenido = [abierta.alimentar(dva) for _ in range(45)]
+    if sostenido[43] != ("apoyo", "ana") or sostenido[-1] != ("tanque", "dva"):
+        fallas.append("cola abierta: cambio sostenido incorrecto")
+        print("✗ cola abierta no cambia tras 45 s sostenidos")
+    else:
+        print("✓ cola abierta cambia tras 45 s sostenidos")
+
     if fallas:
         print("RESULTADO: fallas:", "; ".join(fallas))
         return 1

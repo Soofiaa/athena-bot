@@ -25,7 +25,7 @@ from pathlib import Path
 
 from PIL import ImageGrab
 
-from detector import Estabilizador, buscar_zona, cargar_plantillas, detectar
+from detector import Deteccion, Estabilizador, buscar_zona, cargar_plantillas, detectar
 
 SERVIDOR = "https://hpprodesk.tail0d9c6c.ts.net"
 ROLES_ATHENA = {"tanque": "tank", "dano": "damage", "apoyo": "support"}
@@ -390,8 +390,12 @@ class Lector:
                     self._guardar_zona(ancho, alto, zona)
                     self.sin_detectar = 0
                 else:
+                    # Sin retrato seguro: contar el rato fuera de
+                    # partida para soltar el rol fijado.
+                    self.estabilizador.alimentar(Deteccion(None, None, 0.0, 0.0))
                     return
             else:
+                self.estabilizador.alimentar(Deteccion(None, None, 0.0, 0.0))
                 return
         else:
             self.sin_detectar = 0
