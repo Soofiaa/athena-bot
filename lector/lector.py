@@ -31,14 +31,93 @@ SERVIDOR = "https://hpprodesk.tail0d9c6c.ts.net"
 ROLES_ATHENA = {"tanque": "tank", "dano": "damage", "apoyo": "support"}
 VERSION = "1.0.0"
 
+# Logo real de Athena (64 px), incrustado para no depender de archivos.
+LOGO_PNG_B64 = (
+    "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"
+    "OHnsWBTIMxcHwRQQr/GJoyXB5990f/Ib0ydO1HWFfOxeuqi/8rXB4T08umXffskbpQkpGtpE1FkgkIb+3KKogtQso1kqDxDVbDh2"
+    "ebHGdd0A/XTKOzrF4U378SX9nafqR+5p/ujMiX/63w78p2/aEw+H3/ri4uk3/IkDgaRXejWSJw6Ep9/wv/XFxRMn6j85+8Cv/NF9"
+    "//5/xo/fZ7/zVP3jS3p405zCu75p8SF+QJcX2WCUZiySusf/v4cAo4xlkMLziePx+df4py8futpMfvdbdvEKPn8ihAgCuZrABJar"
+    "EQgRnz8RXrtsX//RvpvY+3vfsR9dwBPHY+FZBhlllI9+cgegVSsE4FOA06xZzLoCvjbkdz2CwSubKLcW8sBB/8Nnn7lyTT9xwm1t"
+    "4Nw1ISFgE5HmbAYISOLGQh457C+8/MK5i3jwiL9nD67tSBPFK8OdtX7lWIcR68pCAzJJBJ/SbVpLgNwRyncySO/NMI8AMM75P57x"
+    "f/Cv6r/8D9nfvMp/8gmZDPn17+WHN2PZYN8opALcGMqAw5vx69/L//HHm29/1f/5Gf6jh+X+g/gv3/HjnADmdavsP5xBWvRoNakI"
+    "jG3BQtIoH0o9iUcB6wjv5Lk33S9/Mnzt6ey3v5nvn8i/eVKck9/84+GfvZh96VT9t6/7331qfvqr26e/uv2fvzT/29f8l07Vf/Zi"
+    "9pvfGDonX3lS9k/kt7+Zf+3p7Jc/GZ674LxDHdFKiTsevMsRUttSREjzyW1aQm27gNI3f1t9x7aWERAkZXT2XXd8v/36Z5o/OJ19"
+    "/dls/5jvTTVSv/Lz1flr7vXr/q/P+3/+D2oAp8+716/7o9fsKz9f/a/n8z/9sT80sfd3ZKfGr3+mub3A2Ssu94iparSP5QqANHDC"
+    "rqmYLJA0suTjg/loUi9mzmcWAyCqvp3dtbJCEqUVOQRAJgMsGjx2NH7qQbs+k+1StkbcGuHp1/1LV7Lci0r8m383VcHnf28SzNWB"
+    "jx5ufu5EuDmXm3NsDnhgzB9e0ucvumGGadV3bJdVbFU+GNUJzdpKHEOTD8f1fOphRKs0kDIWaaqeKfSM6rrJANmWFBEA0wobBV54"
+    "2/3kbXdok6MCP72s13ZUVXKPWS1l4/7PC5lTvDd1RSbjnK9e8+euuoMbcWPAeYX3toXAoEXf+3jnQqSoWjI3+dB+e/P9ZQdNEh6j"
+    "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"
+    "gg=="
+)
+
 TEXTOS = {
     "es": {
         "titulo": "Athena · Lector de rol en vivo",
         "vincular_titulo": "Falta un paso: vincular con tu Discord",
         "vincular_pasos": (
             "1. En Discord escribe /overlay lector\n"
-            "2. Elige «Vincular con código»\n"
-            "3. Pega este código:"
+            "2. En accion elige «Vincular con código»\n"
+            "3. En codigo pega este código:"
         ),
         "copiar": "Copiar código",
         "copiado": "Código copiado. Pégalo en Discord.",
@@ -55,6 +134,10 @@ TEXTOS = {
         "desvincular": "Desvincular",
         "salir": "Salir",
         "mostrar": "Mostrar",
+        "esconder": "Esconder",
+        "conectado_pildora": "● Conectado",
+        "cerrar_nota": "Puedes cerrar esta ventana con la X. El lector queda abierto en la barra de tareas de Windows y sigue trabajando solo. Para verlo de nuevo, clic en su ícono → Mostrar. Para cerrarlo de verdad, clic derecho → Salir.",
+        "pie": "Solo miro el retrato de tu héroe en tu PC. No mando capturas.",
         "revocado": "Tu acceso al overlay venció o fue apagado. Si renuevas, vincula de nuevo con el código nuevo.",
         "privacidad": "Solo mira la esquina del retrato de tu héroe y avisa héroe y rol. No manda capturas, no graba tu pantalla, no lee tus archivos ni toca el juego. Código abierto en GitHub (Athena, carpeta lector).",
     },
@@ -63,8 +146,8 @@ TEXTOS = {
         "vincular_titulo": "One step left: link with your Discord",
         "vincular_pasos": (
             "1. In Discord type /overlay reader\n"
-            "2. Pick “Link with code”\n"
-            "3. Paste this code:"
+            "2. In accion pick “Link with code”\n"
+            "3. In codigo paste this code:"
         ),
         "copiar": "Copy code",
         "copiado": "Code copied. Paste it in Discord.",
@@ -81,6 +164,10 @@ TEXTOS = {
         "desvincular": "Unlink",
         "salir": "Quit",
         "mostrar": "Show",
+        "esconder": "Hide",
+        "conectado_pildora": "● Connected",
+        "cerrar_nota": "You can close this window with the X. The reader stays open in the Windows taskbar and keeps working by itself. To see it again, click its icon → Show. To really close it, right-click → Quit.",
+        "pie": "I only look at your hero portrait on your PC. I send no screenshots.",
         "revocado": "Your overlay access expired or was turned off. If you renew, link again with the new code.",
         "privacidad": "It only looks at your hero portrait corner and reports hero and role. No screenshots, no screen recording, no file reading, and it does not touch the game. Open code on GitHub (Athena, lector folder).",
     },
@@ -193,27 +280,73 @@ class Lector:
         self.plantillas = None
         self._cargar_plantillas()
 
+        # Maqueta «Cielo Athena»: fondo cielo claro degradado, texto azul
+        # noche, acento celeste, logo real y píldora verde de conectado.
+        CIELO = "#dff1ff"
+        NOCHE = "#10233f"
+        ACENTO = "#0877b8"
         self.ventana = tk.Tk()
         self.ventana.title(self.t["titulo"])
         self.ventana.resizable(False, False)
+        self.ventana.configure(bg=CIELO)
         self.ventana.protocol("WM_DELETE_WINDOW", self._ocultar)
-        self.estado = tk.Label(self.ventana, text="…", font=("Segoe UI", 17, "bold"),
-                               padx=20, pady=12, wraplength=420, justify="center")
+        lienzo = tk.Canvas(self.ventana, width=460, height=560,
+                           highlightthickness=0, bg=CIELO)
+        lienzo.pack()
+        # Degradado #eaf6ff -> #cfeaff en franjas horizontales.
+        for i in range(56):
+            r = int(0xea + (0xcf - 0xea) * i / 55)
+            g = int(0xf6 + (0xea - 0xf6) * i / 55)
+            b = 0xff
+            lienzo.create_rectangle(0, i * 10, 460, i * 10 + 10,
+                                    fill=f"#{r:02x}{g:02x}{b:02x}", outline="")
+        marco = tk.Frame(lienzo, bg=CIELO)
+        lienzo.create_window(230, 280, window=marco, width=430, height=540)
+        try:
+            self._logo = tk.PhotoImage(data=LOGO_PNG_B64)
+            tk.Label(marco, image=self._logo, bg=CIELO).pack(pady=(14, 2))
+        except Exception:
+            pass
+        self.pildora = tk.Label(marco, text=self.t["conectado_pildora"],
+                                font=("Segoe UI", 9, "bold"), fg="#ffffff",
+                                bg="#1e9e57", padx=12, pady=3)
+        self.estado = tk.Label(marco, text="…", font=("Segoe UI", 20, "bold"),
+                               fg=NOCHE, bg=CIELO, padx=16, pady=8,
+                               wraplength=400, justify="center")
         self.estado.pack()
-        self.detalle = tk.Label(self.ventana, text="", font=("Segoe UI", 10),
-                                padx=20, wraplength=420, justify="center")
+        self.detalle = tk.Label(marco, text="", font=("Segoe UI", 10),
+                                fg=ACENTO, bg=CIELO, padx=16,
+                                wraplength=400, justify="center")
         self.detalle.pack()
-        self.etiqueta_codigo = tk.Label(self.ventana, text="", font=("Consolas", 26, "bold"),
-                                        padx=20, pady=8)
+        self.etiqueta_codigo = tk.Label(marco, text="",
+                                        font=("Consolas", 28, "bold"),
+                                        fg=NOCHE, bg=CIELO, padx=16, pady=6)
         self.etiqueta_codigo.pack()
-        fila = tk.Frame(self.ventana, padx=12, pady=10)
+        nota = tk.Frame(marco, bg="#ffffff", padx=12, pady=8)
+        nota.pack(padx=16, pady=8, fill="x")
+        tk.Label(nota, text=self.t["cerrar_nota"], font=("Segoe UI", 8),
+                 fg=NOCHE, bg="#ffffff", wraplength=380,
+                 justify="center").pack()
+        fila = tk.Frame(marco, bg=CIELO, padx=12, pady=8)
         fila.pack()
-        self.boton_copiar = tk.Button(fila, text=self.t["copiar"], command=self._copiar_codigo)
-        self.boton_pausa = tk.Button(fila, text=self.t["pausar"], command=self._alternar_pausa)
-        self.boton_desvincular = tk.Button(fila, text=self.t["desvincular"], command=self._desvincular)
-        self.boton_salir = tk.Button(fila, text=self.t["salir"], command=self._salir)
-        tk.Label(self.ventana, text=self.t["privacidad"], font=("Segoe UI", 8),
-                 padx=20, pady=10, wraplength=420, justify="center").pack()
+        estilo_noche = dict(bg=NOCHE, fg="#ffffff", activebackground=ACENTO,
+                            activeforeground="#ffffff", relief="flat",
+                            font=("Segoe UI", 10, "bold"), padx=14, pady=6)
+        estilo_blanco = dict(bg="#ffffff", fg=NOCHE, activebackground="#eaf6ff",
+                             relief="flat", font=("Segoe UI", 10), padx=14, pady=6)
+        self.boton_esconder = tk.Button(fila, text=self.t["esconder"],
+                                        command=self._ocultar, **estilo_noche)
+        self.boton_copiar = tk.Button(fila, text=self.t["copiar"],
+                                      command=self._copiar_codigo, **estilo_noche)
+        self.boton_pausa = tk.Button(fila, text=self.t["pausar"],
+                                     command=self._alternar_pausa, **estilo_blanco)
+        self.boton_desvincular = tk.Button(fila, text=self.t["desvincular"],
+                                           command=self._desvincular, **estilo_blanco)
+        self.boton_salir = tk.Button(fila, text=self.t["salir"],
+                                     command=self._salir, **estilo_blanco)
+        tk.Label(marco, text=self.t["pie"], font=("Segoe UI", 8),
+                 fg=ACENTO, bg=CIELO, padx=16, pady=6,
+                 wraplength=400, justify="center").pack()
         self._refrescar_botones()
         self._iniciar_bandeja()
 
@@ -251,9 +384,14 @@ class Lector:
 
     # ---------- ventana ----------
     def _refrescar_botones(self) -> None:
-        for boton in (self.boton_copiar, self.boton_pausa,
+        for boton in (self.boton_esconder, self.boton_copiar, self.boton_pausa,
                       self.boton_desvincular, self.boton_salir):
             boton.pack_forget()
+        if self.config.get("clave") and not self.pausado:
+            self.pildora.pack(pady=(2, 4), before=self.estado)
+        else:
+            self.pildora.pack_forget()
+        self.boton_esconder.pack(side="left", padx=4)
         if self.config.get("clave"):
             self.boton_pausa.pack(side="left", padx=4)
             self.boton_desvincular.pack(side="left", padx=4)
@@ -419,8 +557,8 @@ class Lector:
         if actual:
             rol, heroe = actual
             nombre = heroe.replace("-", " ").title()
-            self.estado.config(text=self.t["jugando"].format(
-                heroe=nombre, rol=self.t["roles"][rol]))
+            rol_txt = " ".join(self.t["roles"][rol].upper())
+            self.estado.config(text=f"{nombre}\n{rol_txt}")
             self.detalle.config(text=self.t["conectado"])
             self._avisar(rol, heroe)
 
