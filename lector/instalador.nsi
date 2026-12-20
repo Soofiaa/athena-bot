@@ -16,6 +16,9 @@ VIAddVersionKey "FileVersion" "1.0.0.0"
 
 !include "MUI2.nsh"
 !define MUI_ABORTWARNING
+; Ícono real de Athena en instalador, desinstalador y acceso directo.
+!define MUI_ICON "athena.ico"
+!define MUI_UNICON "athena.ico"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Athena-Lector.exe"
@@ -33,7 +36,7 @@ Section "Athena Lector"
   Sleep 500
   File "Athena-Lector.exe"
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
-  CreateShortcut "$SMPROGRAMS\Athena Lector.lnk" "$INSTDIR\Athena-Lector.exe"
+  CreateShortcut "$SMPROGRAMS\Athena Lector.lnk" "$INSTDIR\Athena-Lector.exe" "" "$INSTDIR\Athena-Lector.exe" 0
   ; Parte solo con Windows, sin que la persona haga nada en cada partida.
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "AthenaLector" '"$INSTDIR\Athena-Lector.exe"'
   ; Aparece en Configuración > Aplicaciones para desinstalar fácil.

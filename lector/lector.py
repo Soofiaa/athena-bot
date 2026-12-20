@@ -304,6 +304,7 @@ class Lector:
         lienzo.create_window(230, 280, window=marco, width=430, height=540)
         try:
             self._logo = tk.PhotoImage(data=LOGO_PNG_B64)
+            self.ventana.iconphoto(True, self._logo)
             tk.Label(marco, image=self._logo, bg=CIELO).pack(pady=(14, 2))
         except Exception:
             pass
@@ -437,12 +438,14 @@ class Lector:
 
     def _iniciar_bandeja(self) -> None:
         try:
-            import pystray
-            from PIL import Image, ImageDraw
+            import base64
+            import io
 
-            imagen = Image.new("RGB", (64, 64), (10, 15, 30))
-            dibujo = ImageDraw.Draw(imagen)
-            dibujo.ellipse((14, 14, 50, 50), fill=(244, 123, 32))
+            import pystray
+            from PIL import Image
+
+            imagen = Image.open(io.BytesIO(
+                base64.b64decode(LOGO_PNG_B64))).convert("RGBA")
             menu = pystray.Menu(
                 pystray.MenuItem(self.t["mostrar"],
                                  lambda: self.ventana.after(0, self.ventana.deiconify),
