@@ -18,7 +18,11 @@ Con el lector, la insignia cambia sola mientras juegas.
    es nuevo y no tiene firma pagada.
 4. El lector se abre y muestra un código. En Discord usa
    `/overlay lector` → **Vincular con código** y pégalo.
-5. Listo: parte con Windows, vive en la bandeja y funciona solo.
+5. Listo: parte con Windows escondido en la barra de tareas, sin
+   abrir su ventana, y funciona solo. Solo mira tu pantalla cuando
+   Overwatch está en primer plano; sin el juego abierto no captura
+   nada. Para ver su ventana, ábrelo desde el menú Inicio o haz clic
+   en su ícono en la barra de tareas → **Mostrar**.
 6. Al abrirse por primera vez descarga los retratos de los héroes
    desde internet, una sola vez (necesita internet para eso). No van
    dentro del instalador. Después los revisa solo una vez por semana,

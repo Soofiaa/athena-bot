@@ -7,8 +7,9 @@ sale de tu computador: se procesa aquí y se descarta. No toca el juego
 (ni memoria, ni teclas, ni clics).
 
 Primera vez: muestra un código y la persona lo aprueba en Discord con
-/overlay lector. Después parte solo con Windows y funciona solo en
-cada partida, sin apretar nada.
+/overlay lector. Después parte solo con Windows, escondido en la barra
+de tareas sin abrir la ventana, y funciona solo en cada partida, sin
+apretar nada. Solo captura cuando Overwatch está en primer plano.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import ctypes
 import json
 import locale
 import os
+import sys
 import threading
 import time
 import urllib.request
@@ -28,7 +30,7 @@ from detector import Deteccion, Estabilizador, buscar_zona, cargar_plantillas, d
 
 SERVIDOR = "https://hpprodesk.tail0d9c6c.ts.net"
 ROLES_ATHENA = {"tanque": "tank", "dano": "damage", "apoyo": "support"}
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 
 # Logo real de Athena (64 px), incrustado para no depender de archivos.
 LOGO_PNG_B64 = (
@@ -346,8 +348,18 @@ def pantalla_virtual() -> tuple[int, int, int, int] | None:
         return None
 
 
+def partir_escondido(argumentos: list[str], config: dict) -> bool:
+    """Arranque con Windows (--arranque) ya vinculado: sin ventana.
+
+    Sin vincular sí se muestra, porque la persona necesita ver el
+    código. Abrirlo a mano (menú Inicio, sin el argumento) muestra la
+    ventana siempre."""
+    return "--arranque" in argumentos and bool(config.get("clave"))
+
+
 class Lector:
-    def __init__(self) -> None:
+    def __init__(self, evento_mostrar=None) -> None:
+        self._evento_mostrar = evento_mostrar
         import tkinter as tk
 
         self.tk = tk
@@ -376,6 +388,10 @@ class Lector:
         NOCHE = "#10233f"
         ACENTO = "#0877b8"
         self.ventana = tk.Tk()
+        if partir_escondido(sys.argv[1:], self.config):
+            # Escondido antes de dibujar: ni un destello de ventana al
+            # prender el PC. Queda en la barra de tareas de Windows.
+            self.ventana.withdraw()
         self.ventana.title(self.t["titulo"])
         self.ventana.resizable(False, False)
         self.ventana.configure(bg=CIELO)
@@ -447,7 +463,21 @@ class Lector:
         else:
             self._iniciar_vinculacion()
         self.ventana.after(1000, self._ciclo)
+        self.ventana.after(500, self._revisar_pedido_mostrar)
         self.ventana.mainloop()
+
+    def _revisar_pedido_mostrar(self) -> None:
+        # Abrirlo desde el menú Inicio con una copia ya corriendo
+        # escondida: esa copia avisa por un evento de Windows y esta
+        # ventana se muestra, sin abrir un segundo lector.
+        try:
+            if self._evento_mostrar and ctypes.windll.kernel32.WaitForSingleObject(  # type: ignore[attr-defined]
+                    self._evento_mostrar, 0) == 0:
+                self.ventana.deiconify()
+                self.ventana.lift()
+        except Exception:
+            pass
+        self.ventana.after(500, self._revisar_pedido_mostrar)
 
     # ---------- configuración y plantillas ----------
     def _cargar_config(self) -> dict:
@@ -598,6 +628,9 @@ class Lector:
 
     # ---------- vinculación ----------
     def _iniciar_vinculacion(self) -> None:
+        # Sin vincular la ventana tiene que verse: ahí va el código.
+        # Esto también lo despierta si el acceso se cortó escondido.
+        self.ventana.deiconify()
         self.codigo = None
         self.secreto = None
         self.estado.config(text=self.t["vincular_titulo"])
@@ -780,15 +813,23 @@ class Lector:
 
 
 def main() -> None:
-    # Una sola copia corriendo: si ya está abierto, no abrir otra ventana.
+    # Una sola copia corriendo. Si ya está abierto escondido y la
+    # persona lo abre a mano (menú Inicio), se le pide a esa copia que
+    # muestre su ventana en vez de abrir un segundo lector. El arranque
+    # con Windows (--arranque) no pide mostrar nada.
+    evento = None
     try:
-        mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "AthenaLector")  # type: ignore[attr-defined]
-        if ctypes.windll.kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        evento = kernel32.CreateEventW(None, False, False, "AthenaLectorMostrar")
+        mutex = kernel32.CreateMutexW(None, False, "AthenaLector")
+        if kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+            if "--arranque" not in sys.argv[1:] and evento:
+                kernel32.SetEvent(evento)
             return
         _ = mutex
     except Exception:
-        pass
-    Lector()
+        evento = None
+    Lector(evento)
 
 
 if __name__ == "__main__":

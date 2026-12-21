@@ -8,12 +8,12 @@ Name "Athena Lector"
 OutFile "Athena-Lector-Setup.exe"
 InstallDir "$LOCALAPPDATA\AthenaLector"
 BrandingText "Athena · Overlay para OBS"
-VIProductVersion "1.2.0.0"
+VIProductVersion "1.2.1.0"
 VIAddVersionKey "ProductName" "Athena Lector"
 VIAddVersionKey "FileDescription" "Lector de rol en vivo para el overlay de Athena"
 VIAddVersionKey "CompanyName" "Sofia Menzel"
-VIAddVersionKey "FileVersion" "1.2.0.0"
-VIAddVersionKey "ProductVersion" "1.2.0.0"
+VIAddVersionKey "FileVersion" "1.2.1.0"
+VIAddVersionKey "ProductVersion" "1.2.1.0"
 
 !include "MUI2.nsh"
 !define MUI_ABORTWARNING
@@ -39,8 +39,8 @@ VIAddVersionKey "ProductVersion" "1.2.0.0"
 !insertmacro MUI_LANGUAGE "Spanish"
 LangString TituloBienvenida ${LANG_SPANISH} "Athena Lector: tu rol en vivo, automático"
 LangString TituloBienvenida ${LANG_ENGLISH} "Athena Reader: your live role, automatically"
-LangString TextoBienvenida ${LANG_SPANISH} "Este programa opcional pone la insignia de tu rol en tu overlay de Athena mientras juegas, sin que aprietes nada.$\r$\n$\r$\nPrivacidad: solo mira la esquina del retrato de tu héroe en tu pantalla. No manda capturas, no lee tus archivos y no toca el juego. Política completa: https://soofiaa.github.io/athena-bot/privacy.html$\r$\n$\r$\nParte solo cuando enciendes Windows. Puedes desinstalarlo cuando quieras desde la Configuración de Windows.$\r$\n$\r$\nAl abrirlo por primera vez descarga los retratos de los héroes desde internet, una sola vez. Necesita internet para eso.$\r$\n$\r$\nToca Siguiente para instalarlo."
-LangString TextoBienvenida ${LANG_ENGLISH} "This optional program puts your role badge on your Athena overlay while you play, without you pressing anything.$\r$\n$\r$\nPrivacy: it only looks at your hero portrait corner on your screen. It sends no screenshots, reads none of your files, and does not touch the game. Full policy: https://soofiaa.github.io/athena-bot/privacy.html$\r$\n$\r$\nIt starts by itself when Windows starts. You can uninstall it any time from Windows Settings.$\r$\n$\r$\nThe first time it opens, it downloads the hero portraits from the internet, just once. It needs internet for that.$\r$\n$\r$\nClick Next to install it."
+LangString TextoBienvenida ${LANG_SPANISH} "Este programa opcional pone la insignia de tu rol en tu overlay de Athena mientras juegas, sin que aprietes nada.$\r$\n$\r$\nPrivacidad: solo mira la esquina del retrato de tu héroe en tu pantalla. No manda capturas, no lee tus archivos y no toca el juego. Política completa: https://soofiaa.github.io/athena-bot/privacy.html$\r$\n$\r$\nParte solo cuando enciendes Windows, escondido en la barra de tareas, sin abrir su ventana; solo mira tu pantalla cuando Overwatch está abierto. Puedes desinstalarlo cuando quieras desde la Configuración de Windows.$\r$\n$\r$\nAl abrirlo por primera vez descarga los retratos de los héroes desde internet, una sola vez. Necesita internet para eso.$\r$\n$\r$\nToca Siguiente para instalarlo."
+LangString TextoBienvenida ${LANG_ENGLISH} "This optional program puts your role badge on your Athena overlay while you play, without you pressing anything.$\r$\n$\r$\nPrivacy: it only looks at your hero portrait corner on your screen. It sends no screenshots, reads none of your files, and does not touch the game. Full policy: https://soofiaa.github.io/athena-bot/privacy.html$\r$\n$\r$\nIt starts by itself when Windows starts, hidden in the taskbar without opening its window; it only looks at your screen while Overwatch is open. You can uninstall it any time from Windows Settings.$\r$\n$\r$\nThe first time it opens, it downloads the hero portraits from the internet, just once. It needs internet for that.$\r$\n$\r$\nClick Next to install it."
 
 Section "Athena Lector"
   SetOutPath "$INSTDIR"
@@ -50,12 +50,14 @@ Section "Athena Lector"
   File "Athena-Lector.exe"
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
   CreateShortcut "$SMPROGRAMS\Athena Lector.lnk" "$INSTDIR\Athena-Lector.exe" "" "$INSTDIR\Athena-Lector.exe" 0
-  ; Parte solo con Windows, sin que la persona haga nada en cada partida.
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "AthenaLector" '"$INSTDIR\Athena-Lector.exe"'
+  ; Parte solo con Windows con --arranque: escondido en la barra de
+  ; tareas, sin abrir la ventana (si ya está vinculado). Abrirlo a mano
+  ; desde el menú Inicio sí muestra la ventana.
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "AthenaLector" '"$INSTDIR\Athena-Lector.exe" --arranque'
   ; Aparece en Configuración > Aplicaciones para desinstalar fácil.
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AthenaLector" "DisplayName" "Athena Lector"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AthenaLector" "UninstallString" '"$INSTDIR\Desinstalar.exe"'
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AthenaLector" "DisplayVersion" "1.2.0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AthenaLector" "DisplayVersion" "1.2.1"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AthenaLector" "Publisher" "Sofia Menzel"
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AthenaLector" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AthenaLector" "NoRepair" 1
