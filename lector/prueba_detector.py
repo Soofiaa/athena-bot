@@ -16,6 +16,11 @@ from PIL import Image
 from detector import (Deteccion, Estabilizador, buscar_zona, cargar_plantillas,
                       detectar, detectar_recorte, recortar)
 
+# La consola de Windows en CI usa cp1252 y no puede imprimir ✓/✗:
+# sin esto la autoprueba se cae con UnicodeEncodeError en GitHub Actions.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 CARPETA = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent / "plantillas"
 
 
