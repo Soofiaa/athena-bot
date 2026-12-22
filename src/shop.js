@@ -80,12 +80,131 @@ function formatSection(section, limit = 1000) {
   return text.trim();
 }
 
-// Texto de precio de un artículo: "11,800 🪙 (60% OFF)", "$39.99" o "En tienda"
-function formatPrice(item, lang = 'es') {
-  if (!item.price) return tx(lang).inStore;
-  const unit = item.currency === 'coins' ? ' 🪙' : '';
-  const off = item.discount && /off/i.test(item.discount) ? ` (${item.discount})` : '';
-  return `${item.price}${unit}${off}`;
+// --- Packs: agrupación y traducción ---------------------------------------
+// La tienda lista un pack y después sus aspectos sueltos. Se agrupan para
+// anunciar un mensaje por pack con galería, en vez de fotos sueltas.
+
+const BUNDLE_RE = /\s+(Mega Bundle|Collectors Bundle|Collector's Bundle|Bundle)$/i;
+const isBundle = (item) => BUNDLE_RE.test(item.name || '');
+const bundleBase = (name) => (name || '').replace(BUNDLE_RE, '').trim();
+const skinHero = (item) => {
+  const m = /^Skin\s*-\s*(.+)$/i.exec(item.type || '');
+  return m ? m[1].trim() : null;
+};
+
+// Agrupa artículos en packs: un bundle encabeza; los aspectos siguientes con
+// el mismo nombre base son suyos. Un bundle de héroe dentro de la colección
+// (ej. "Winter Gala Anran Bundle" tras el Mega Bundle) queda dentro del
+// grupo como sub-lote, sin cortar la colección. Lo demás va solo.
+function groupItems(items) {
+  const groups = [];
+  let current = null;
+  for (const item of items) {
+    if (isBundle(item)) {
+      const base = bundleBase(item.name);
+      if (current && base.startsWith(current.base + ' ')) {
+        current.members.push(item); // sub-lote de héroe de la misma colección
+      } else {
+        current = { head: item, base, members: [] };
+        groups.push(current);
+      }
+    } else if (current && skinHero(item) && item.name === current.base) {
+      current.members.push(item);
+    } else {
+      current = { head: item, base: item.name, members: [] };
+      groups.push(current);
+      if (!skinHero(item)) current = null; // artículos sueltos no juntan nada
+    }
+  }
+  for (const g of groups) g.items = [g.head, ...g.members];
+  return groups;
 }
 
-module.exports = { fetchShop, formatSection, formatPrice, SHOP_URL, OFFICIAL_SHOP_URL };
+// Nombres de colección conocidos en español (verificados en prensa LatAm /
+// pedido de Sofia). Sin entrada aquí, el nombre propio queda como viene.
+const NAME_GLOSSARY_ES = [
+  ['Winter Wonderland', 'Paraíso Invernal'],
+  ['Winter Gala', 'Gala Invernal'],
+  ['Darkblossom', 'Flor Oscura'],
+  ['Royal Suit', 'Baraja Real'],
+];
+
+function translateName(name, lang = 'es') {
+  if (lang !== 'es' || !name) return name;
+  let out = name;
+  for (const [en, es] of NAME_GLOSSARY_ES) {
+    if (out === en || out.startsWith(en + ' ')) { out = es + out.slice(en.length); break; }
+  }
+  out = out
+    .replace(/\s+Mega Bundle$/i, '')
+    .replace(/\s+Collectors? Bundle$/i, '')
+    .replace(/\s+Bundle$/i, '');
+  if (/\s+Mega Bundle$/i.test(name)) return `Megalote ${out}`;
+  if (/\s+Collectors? Bundle$/i.test(name)) return `Lote de coleccionista ${out}`;
+  if (/\s+Bundle$/i.test(name)) return `Lote ${out}`;
+  return out;
+}
+
+function translateType(type, lang = 'es') {
+  if (!type) return '';
+  const hero = /^Skin\s*-\s*(.+)$/i.exec(type);
+  if (lang === 'es') {
+    if (hero) return `Aspecto de ${hero[1].trim()}`;
+    if (/^Bundles$/i.test(type)) return 'Lotes';
+    return type;
+  }
+  return type;
+}
+
+// Título del grupo: nombre del pack, o "Nombre — Aspecto de Héroe" si es suelto.
+function groupTitle(group, lang = 'es') {
+  const name = translateName(group.head.name, lang);
+  const hero = skinHero(group.head);
+  if (hero && group.members.length === 0) {
+    return lang === 'es' ? `${name} — Aspecto de ${hero}` : `${name} — ${hero} skin`;
+  }
+  return name;
+}
+
+// Precio con formato del idioma: es "6.900 🪙 (38% de descuento)".
+function formatPrice(item, lang = 'es') {
+  if (!item.price) return tx(lang).inStore;
+  let price = item.price;
+  if (lang === 'es') {
+    if (/^[\d,]+$/.test(price)) price = price.replace(/,/g, '.'); // miles con punto
+    else price = price.replace(/(\d)\.(\d)/, '$1,$2'); // decimales con coma
+  }
+  const unit = item.currency === 'coins' ? ' 🪙' : '';
+  const m = /(\d+)\s*%\s*off/i.exec(item.discount || '');
+  const off = m ? (lang === 'es' ? ` (${m[1]}% de descuento)` : ` (${m[1]}% off)`) : '';
+  return `${price}${unit}${off}`;
+}
+
+// Descripción del pack: sección, precio, qué incluye y precio por separado.
+function groupDescription(group, sectionTitle, lang = 'es') {
+  const t = tx(lang);
+  const lines = [
+    sectionTitle === 'Seasonal Packs' ? t.season : t.weeklyShop,
+    `**${formatPrice(group.head, lang)}**`,
+  ];
+  const skins = group.members.filter((i) => skinHero(i));
+  const subBundles = group.members.filter((i) => isBundle(i));
+  if (skins.length) {
+    const heroes = skins.map((i) => skinHero(i)).join(', ');
+    lines.push(t.shopIncludes(heroes));
+    const prices = [...new Set(skins.map((i) => formatPrice(i, lang)))];
+    lines.push(prices.length === 1 ? t.shopSkinsSeparate(prices[0]) : skins.map((i) => `• ${skinHero(i)}: ${formatPrice(i, lang)}`).join('\n'));
+  }
+  for (const sub of subBundles) {
+    lines.push(t.shopAlsoBundle(translateName(sub.name, lang), formatPrice(sub, lang)));
+  }
+  if (!skins.length && !subBundles.length && group.head.type) {
+    lines.splice(1, 0, translateType(group.head.type, lang));
+  }
+  return lines.join('\n');
+}
+
+module.exports = {
+  fetchShop, formatSection, formatPrice, SHOP_URL, OFFICIAL_SHOP_URL,
+  groupItems, translateName, translateType, groupTitle, groupDescription, isBundle, skinHero,
+};

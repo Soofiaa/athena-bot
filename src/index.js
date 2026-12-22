@@ -18,7 +18,7 @@ const {
 } = require('discord.js');
 const { fetchPatches, patchNotesUrl } = require('./patches');
 const { loadState, saveState, getLang, setLang, configuredGuilds, getGuildConfig, setGuildConfig, deleteGuild, alreadyWelcomed, markWelcomed, getWelcomeMessage, setWelcomeMessage } = require('./state');
-const { fetchShop, formatPrice, SHOP_URL, OFFICIAL_SHOP_URL } = require('./shop');
+const { fetchShop, groupItems, groupTitle, groupDescription, SHOP_URL, OFFICIAL_SHOP_URL } = require('./shop');
 const { onStatusChange } = require('./api');
 const { fetchNews, isSeasonNews } = require('./news');
 const { tx, numberLocale } = require('./locale');
@@ -26,33 +26,36 @@ const { startOverlayServer, refreshAll, checkExpirations } = require('./overlay'
 
 const NEWS_INTERVAL_MS = 6 * 60 * 60 * 1000; // las temporadas no cambian cada 30 min: revisar cada 6 h
 
-const ITEMS_PER_PAGE = 5;
-
-// Crea los embeds (uno por artículo, con imagen) y los botones de una página de la tienda.
-function shopPage(section, page, lang = 'es') {
-  const t = tx(lang);
-  const pages = Math.ceil(section.items.length / ITEMS_PER_PAGE);
-  const slice = section.items.slice(page * ITEMS_PER_PAGE, (page + 1) * ITEMS_PER_PAGE);
-
-  const embeds = slice.map((item) => {
-    const e = new EmbedBuilder()
-      .setTitle(item.name.slice(0, 256))
-      .setURL(SHOP_URL)
-      .setColor(0xf99e1a)
-      .setDescription(`${item.type ? `${item.type}\n` : ''}**${formatPrice(item, lang)}**`);
+// Embeds de un pack: el primero lleva título/precio/descripción y los demás
+// solo imagen, todos con la misma URL para que Discord los junte en galería.
+function packEmbeds(group, sectionTitle, lang = 'es') {
+  const items = group.items.filter((i) => i.image).slice(0, 10);
+  const shown = items.length ? items : [group.head];
+  return shown.map((item, i) => {
+    const e = new EmbedBuilder().setURL(SHOP_URL).setColor(0xf99e1a);
+    if (i === 0) {
+      e.setTitle(groupTitle(group, lang).slice(0, 256))
+        .setDescription(groupDescription(group, sectionTitle, lang));
+    }
     if (item.image) e.setImage(item.image);
     return e;
   });
+}
 
-  embeds[embeds.length - 1].setFooter({
-    text: `${section.title} • ${t.page(page + 1, pages)} • ${t.sourceItemShop}`,
+// Una página de /tienda = un pack con su galería; botones entre packs.
+function shopPage(section, page, lang = 'es') {
+  const t = tx(lang);
+  const groups = groupItems(section.items);
+  const pages = Math.max(groups.length, 1);
+  const current = Math.min(Math.max(page, 0), pages - 1);
+  const embeds = packEmbeds(groups[current], section.title, lang);
+  embeds[0].setFooter({
+    text: `${section.title === 'Seasonal Packs' ? t.season : t.weeklyShop} • ${t.page(current + 1, pages)} • ${t.sourceItemShop}`,
   });
-
   const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('shop_prev').setLabel(t.prev).setStyle(ButtonStyle.Secondary).setDisabled(page === 0),
-    new ButtonBuilder().setCustomId('shop_next').setLabel(t.next).setStyle(ButtonStyle.Secondary).setDisabled(page >= pages - 1)
+    new ButtonBuilder().setCustomId('shop_prev').setLabel(t.prev).setStyle(ButtonStyle.Secondary).setDisabled(current === 0),
+    new ButtonBuilder().setCustomId('shop_next').setLabel(t.next).setStyle(ButtonStyle.Secondary).setDisabled(current >= pages - 1)
   );
-
   return { embeds, components: pages > 1 ? [row] : [] };
 }
 
@@ -216,7 +219,7 @@ async function checkSeasons() {
 
 // Secciones de la tienda que se vigilan (la de Esports se ignora)
 const WATCHED_SECTIONS = ['Overwatch Shop', 'Seasonal Packs'];
-const MAX_NEW_ITEMS = 20; // 2 mensajes de 10 embeds como máximo
+const MAX_NEW_PACKS = 10; // un mensaje por pack, tope de mensajes por aviso
 
 // Compara la tienda con la última revisión y publica solo los artículos nuevos.
 async function checkShop() {
@@ -252,35 +255,35 @@ async function checkShop() {
     if (nuevos.length === 0) return;
 
     const targets = await announcementTargets('tienda');
-    const shown = nuevos.slice(0, MAX_NEW_ITEMS);
+    // Packs con al menos un artículo nuevo; si solo cambió un aspecto de un
+    // pack conocido, se anuncia el pack completo igual, una sola vez.
+    const newKeys = new Set(nuevos.map((entry) => entry.key));
+    const newGroups = [];
+    for (const section of watched) {
+      for (const group of groupItems(section.items)) {
+        if (group.items.some((item) => newKeys.has(`${section.title}|${item.name}`))) {
+          newGroups.push({ section: section.title, group });
+        }
+      }
+    }
+    const shown = newGroups.slice(0, MAX_NEW_PACKS);
 
     for (const target of targets) {
       const t = tx(target.lang);
-      const embeds = shown.map(({ section, item }) => {
-        const embed = new EmbedBuilder()
-          .setTitle(item.name.slice(0, 256))
-          .setURL(SHOP_URL)
-          .setColor(0xf99e1a)
-          .setDescription(
-            `${section === 'Seasonal Packs' ? t.season : t.weeklyShop}${item.type ? ` • ${item.type}` : ''}\n**${formatPrice(item, target.lang)}**`
-          );
-        if (item.image) embed.setImage(item.image);
-        return embed;
-      });
-
       const channel = await client.channels.fetch(target.channelId);
-      for (let i = 0; i < embeds.length; i += 10) {
-        const chunk = embeds.slice(i, i + 10);
-        let content = i === 0 ? t.shopNews(nuevos.length) : undefined;
-        const payload = { content, embeds: chunk };
-        if (i === 0 && target.roleId) {
-          payload.content = `<@&${target.roleId}>\n${content}`;
-          payload.allowedMentions = { roles: [target.roleId] };
+      for (let i = 0; i < shown.length; i++) {
+        const payload = { embeds: packEmbeds(shown[i].group, shown[i].section, target.lang) };
+        if (i === 0) {
+          payload.content = t.shopNewsPacks(newGroups.length, nuevos.length);
+          if (target.roleId) {
+            payload.content = `<@&${target.roleId}>\n${payload.content}`;
+            payload.allowedMentions = { roles: [target.roleId] };
+          }
         }
         await channel.send(payload);
       }
-      if (nuevos.length > shown.length) {
-        await channel.send(t.shopMore(nuevos.length - shown.length));
+      if (newGroups.length > shown.length) {
+        await channel.send(t.shopMorePacks(newGroups.length - shown.length));
       }
     }
 
