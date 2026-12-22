@@ -66,6 +66,17 @@ async function sendSensitive(interaction, content) {
   }
 }
 
+// Discord permite 2000 caracteres por mensaje: las guías largas van en
+// partes, en orden, y si una parte falla se avisa para caer al respaldo corto.
+async function sendSensitiveParts(interaction, parts) {
+  try {
+    for (const part of parts) await interaction.user.send(part);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Guía corta que llega por DM al activar: enlace + cómo dejarlo en el stream.
 function activationGuide(label, url) {
   return [
@@ -100,6 +111,58 @@ async function resolveHero(input) {
   if (!input) return null;
   const heroes = await getHeroes('es');
   return findByName(heroes, input) || null;
+}
+
+// Guía del lector en 3 mensajes (descarga+instalación / por qué+cómo
+// funciona / seguridad), cada uno bajo el límite de 2000 de Discord.
+function lectorGuideParts(en, downloadUrl) {
+  return en ? [
+    [
+          '🎯 **Athena reader: your badge follows your role live** (optional)',
+          '',
+          'Without it, Athena learns your role after the match, with a delay. With the reader, the badge changes by itself while you play. It only looks at the hero portrait corner of your screen, on your PC, and sends Athena just your hero and role. No screenshots leave your computer.',
+          '',
+          `⬇️ Download: ${downloadUrl}`,
+          'The reader is included with your overlay (US$3/month); there is no extra charge.',
+          '',
+          '**Install (once)**',
+          '1. Double-click the downloaded file and accept. It installs just for your user, no admin needed.',
+          '2. Windows may warn about an unknown publisher: click **More info** → **Run anyway**. That happens because the program is new and unsigned.',
+          '3. The reader opens and shows a code. On its first launch, the reader downloads the official hero portraits once from the internet (OverFast, the same public source Athena uses) so it can recognize them; they are not included in the installer. In Discord use `/overlay lector`, pick **Link with code** and paste it.',
+          '4. Done: it starts with Windows hidden in the taskbar, without opening its window, and works by itself in every match. It only looks at your screen while Overwatch is in the foreground. To see its window, open it from the Start menu or click its taskbar icon → **Show**.',
+    ].join('\n'),
+    [
+          '**Why a reader, instead of just pasting a link like in LoL?** Because Riot does publish League of Legends match history match by match, so sites and overlays can read it without installing anything. Blizzard decided not to do that in Overwatch: outside the game it only publishes totals from your public profile, with no ordered match list and no word on which hero you are playing right now. That is why Athena rebuilds your last matches by comparing totals, with a small delay, and the optional reader looks at your hero portrait on your own PC so the role badge is right live. If Blizzard opened that data up, the reader would not be needed.',
+          '',
+          '**How it works and how long it takes:** it only looks at the portrait corner on your PC, recognizes the hero by comparing it with the official portraits, gets the role from that and tells Athena. When you enter a match the badge is set in about 2 to 4 seconds; switching hero within the same role takes about 2 to 3 seconds. The role stays locked during the match so your death replay or spectating a teammate cannot change it; between matches it releases after about 20 seconds in the menu, so the next match already starts with the right role. In open queue, switching role mid-match takes about 45 seconds to be accepted, because of that same protection. It is ideal for role-queue competitive. If you close the game, your overlay stays on the last role the reader detected.',
+    ].join('\n'),
+    [
+          '**Is it safe?** Download it only from the link Athena sends you by private message when you use `/overlay lector`; if someone sends you another link or a file with the same name, do not open it, it is not ours. It only looks at the corner of your screen where your hero portrait is, on your own PC: it sends no screenshots, does not record your screen and does not read your files. It does not touch the game: it does not read its memory, press keys or click, and gives you no advantage in a match; it only tells Athena your hero and your role. Its code is open on GitHub, in the Athena repository, lector folder. Windows may warn "Windows protected your PC" because the program is new and has no digital signature yet; that does not mean it has a virus. You can turn it off with `/overlay lector` → Turn the reader off and uninstall it from Windows Settings; without the reader, your overlay keeps working with the usual delay.',
+    ].join('\n'),
+  ] : [
+    [
+          '🎯 **Lector de Athena: tu insignia sigue tu rol en vivo** (opcional)',
+          '',
+          'Sin el lector, Athena sabe tu rol después de la partida, con retraso. Con el lector, la insignia cambia sola mientras juegas. Solo mira la esquina del retrato de tu héroe en tu pantalla, en tu PC, y le avisa a Athena solo tu héroe y tu rol. Ninguna captura sale de tu computador.',
+          '',
+          `⬇️ Descarga: ${downloadUrl}`,
+          'El lector viene incluido con tu overlay (US$3 al mes); no tiene costo extra.',
+          '',
+          '**Instalar (una sola vez)**',
+          '1. Doble clic al archivo descargado y acepta. Se instala solo para tu usuario, sin pedir administrador.',
+          '2. Windows puede avisar de un editor desconocido: toca **Más información** → **Ejecutar de todas formas**. Pasa porque el programa es nuevo y no tiene firma pagada.',
+          '3. El lector se abre y muestra un código. En su primer arranque, el lector descarga una sola vez los retratos oficiales de los héroes desde internet (OverFast, la misma fuente pública que usa Athena) para poder reconocerlos; no vienen dentro del instalador. En Discord usa `/overlay lector`, elige **Vincular con código** y pégalo.',
+          '4. Listo: parte con Windows escondido en la barra de tareas, sin abrir su ventana, y funciona solo en cada partida. Solo mira tu pantalla cuando Overwatch está en primer plano. Para ver su ventana, ábrelo desde el menú Inicio o haz clic en su ícono en la barra de tareas → **Mostrar**.',
+    ].join('\n'),
+    [
+          '**¿Por qué un lector y no solo pegar un enlace como en LoL?** Porque Riot sí publica el historial partida por partida de League of Legends, y por eso existen sitios y overlays que lo leen sin instalar nada. Blizzard decidió no hacerlo en Overwatch: fuera del juego solo publica totales de tu perfil público, sin la lista de partidas en orden ni qué héroe estás jugando ahora. Por eso Athena reconstruye tus últimas partidas comparando totales, con un poco de retraso, y el lector opcional mira el retrato de tu héroe en tu propio PC para que la insignia de rol sea correcta en vivo. Si Blizzard abriera esos datos, el lector no haría falta.',
+          '',
+          '**Cómo funciona y cuánto demora:** mira solo la esquina del retrato en tu PC, reconoce el héroe comparándolo con los retratos oficiales, de ahí sale el rol y le avisa a Athena. Al entrar a una partida la insignia se pone en unos 2 a 4 segundos; cambiar de héroe en el mismo rol demora unos 2 a 3 segundos. El rol queda fijado dentro de la partida para que la repetición de tu muerte o espectar a un compañero no lo cambie; entre partidas se suelta tras unos 20 segundos en el menú, y la siguiente partida ya parte con el rol correcto. En cola abierta, cambiar de rol dentro de la misma partida demora unos 45 segundos en aceptarse, por esa misma protección. Es ideal para competitivo por rol. Si cierras el juego, tu overlay se queda en el último rol que detectó el lector.',
+    ].join('\n'),
+    [
+          '**¿Es seguro?** Descárgalo solo desde el enlace que Athena te manda por mensaje privado al usar `/overlay lector`; si alguien te pasa otro enlace o archivo con el mismo nombre, no lo abras, no es el nuestro. Solo mira la esquina de tu pantalla donde está el retrato de tu héroe, en tu propio PC: no manda capturas, no graba tu pantalla y no lee tus archivos. No toca el juego: no lee su memoria, no aprieta teclas ni clics, no te da ninguna ventaja en partida; solo avisa a Athena tu héroe y tu rol. Su código está abierto en GitHub, en el repositorio de Athena, carpeta lector. Windows puede avisar «Windows protegió tu PC» porque el programa es nuevo y aún no tiene firma digital; no significa que tenga un virus. Puedes apagarlo con `/overlay lector` → Apagar el lector y desinstalarlo desde Configuración de Windows; sin el lector, tu overlay sigue funcionando con el retraso normal.',
+    ].join('\n'),
+  ];
 }
 
 module.exports = {
@@ -332,50 +395,15 @@ module.exports = {
       const publicBase = (process.env.OVERLAY_PUBLIC_URL || '').replace(/\/$/, '');
       const downloadUrl = process.env.LECTOR_DOWNLOAD_URL
         || (publicBase ? `${publicBase}/lector/descargar` : '/lector/descargar');
-      const content = en
-        ? [
-          '🎯 **Athena reader: your badge follows your role live** (optional)',
-          '',
-          'Without it, Athena learns your role after the match, with a delay. With the reader, the badge changes by itself while you play. It only looks at the hero portrait corner of your screen, on your PC, and sends Athena just your hero and role. No screenshots leave your computer.',
-          '',
-          `⬇️ Download: ${downloadUrl}`,
-          '',
-          '**Install (once)**',
-          '1. Double-click the downloaded file and accept. It installs just for your user, no admin needed.',
-          '2. Windows may warn about an unknown publisher: click **More info** → **Run anyway**. That happens because the program is new and unsigned.',
-          '3. The reader opens and shows a code. On its first launch, the reader downloads the official hero portraits once from the internet (OverFast, the same public source Athena uses) so it can recognize them; they are not included in the installer. In Discord use `/overlay lector`, pick **Link with code** and paste it.',
-          '4. Done: it starts with Windows hidden in the taskbar, without opening its window, and works by itself in every match. It only looks at your screen while Overwatch is in the foreground. To see its window, open it from the Start menu or click its taskbar icon → **Show**.',
-          '',
-          '',
-          '**Why a reader, instead of just pasting a link like in LoL?** Because Riot does publish League of Legends match history match by match, so sites and overlays can read it without installing anything. Blizzard decided not to do that in Overwatch: outside the game it only publishes totals from your public profile, with no ordered match list and no word on which hero you are playing right now. That is why Athena rebuilds your last matches by comparing totals, with a small delay, and the optional reader looks at your hero portrait on your own PC so the role badge is right live. If Blizzard opened that data up, the reader would not be needed.',
-          '',
-          '**How it works and how long it takes:** it only looks at the portrait corner on your PC, recognizes the hero by comparing it with the official portraits, gets the role from that and tells Athena. When you enter a match the badge is set in about 2 to 4 seconds; switching hero within the same role takes about 2 to 3 seconds. The role stays locked during the match so your death replay or spectating a teammate cannot change it; between matches it releases after about 20 seconds in the menu, so the next match already starts with the right role. In open queue, switching role mid-match takes about 45 seconds to be accepted, because of that same protection. It is ideal for role-queue competitive. If you close the game, your overlay stays on the last role the reader detected.',
-          '**Is it safe?** Is it safe? Download it only from the link Athena sends you by private message when you use `/overlay lector`; if someone sends you another link or a file with the same name, do not open it, it is not ours. It only looks at the corner of your screen where your hero portrait is, on your own PC: it sends no screenshots, does not record your screen and does not read your files. It does not touch the game: it does not read its memory, press keys or click, and gives you no advantage in a match; it only tells Athena your hero and your role. Its code is open on GitHub, in the Athena repository, lector folder. Windows may warn "Windows protected your PC" because the program is new and has no digital signature yet; that does not mean it has a virus. You can turn it off with `/overlay lector` → Turn the reader off and uninstall it from Windows Settings; without the reader, your overlay keeps working with the usual delay.',
-        ].join('\n')
-        : [
-          '🎯 **Lector de Athena: tu insignia sigue tu rol en vivo** (opcional)',
-          '',
-          'Sin el lector, Athena sabe tu rol después de la partida, con retraso. Con el lector, la insignia cambia sola mientras juegas. Solo mira la esquina del retrato de tu héroe en tu pantalla, en tu PC, y le avisa a Athena solo tu héroe y tu rol. Ninguna captura sale de tu computador.',
-          '',
-          `⬇️ Descarga: ${downloadUrl}`,
-          '',
-          '**Instalar (una sola vez)**',
-          '1. Doble clic al archivo descargado y acepta. Se instala solo para tu usuario, sin pedir administrador.',
-          '2. Windows puede avisar de un editor desconocido: toca **Más información** → **Ejecutar de todas formas**. Pasa porque el programa es nuevo y no tiene firma pagada.',
-          '3. El lector se abre y muestra un código. En su primer arranque, el lector descarga una sola vez los retratos oficiales de los héroes desde internet (OverFast, la misma fuente pública que usa Athena) para poder reconocerlos; no vienen dentro del instalador. En Discord usa `/overlay lector`, elige **Vincular con código** y pégalo.',
-          '4. Listo: parte con Windows escondido en la barra de tareas, sin abrir su ventana, y funciona solo en cada partida. Solo mira tu pantalla cuando Overwatch está en primer plano. Para ver su ventana, ábrelo desde el menú Inicio o haz clic en su ícono en la barra de tareas → **Mostrar**.',
-          '',
-          '',
-          '**¿Por qué un lector y no solo pegar un enlace como en LoL?** Porque Riot sí publica el historial partida por partida de League of Legends, y por eso existen sitios y overlays que lo leen sin instalar nada. Blizzard decidió no hacerlo en Overwatch: fuera del juego solo publica totales de tu perfil público, sin la lista de partidas en orden ni qué héroe estás jugando ahora. Por eso Athena reconstruye tus últimas partidas comparando totales, con un poco de retraso, y el lector opcional mira el retrato de tu héroe en tu propio PC para que la insignia de rol sea correcta en vivo. Si Blizzard abriera esos datos, el lector no haría falta.',
-          '',
-          '**Cómo funciona y cuánto demora:** mira solo la esquina del retrato en tu PC, reconoce el héroe comparándolo con los retratos oficiales, de ahí sale el rol y le avisa a Athena. Al entrar a una partida la insignia se pone en unos 2 a 4 segundos; cambiar de héroe en el mismo rol demora unos 2 a 3 segundos. El rol queda fijado dentro de la partida para que la repetición de tu muerte o espectar a un compañero no lo cambie; entre partidas se suelta tras unos 20 segundos en el menú, y la siguiente partida ya parte con el rol correcto. En cola abierta, cambiar de rol dentro de la misma partida demora unos 45 segundos en aceptarse, por esa misma protección. Es ideal para competitivo por rol. Si cierras el juego, tu overlay se queda en el último rol que detectó el lector.',
-          '**¿Es seguro?** ¿Es seguro? Descárgalo solo desde el enlace que Athena te manda por mensaje privado al usar `/overlay lector`; si alguien te pasa otro enlace o archivo con el mismo nombre, no lo abras, no es el nuestro. Solo mira la esquina de tu pantalla donde está el retrato de tu héroe, en tu propio PC: no manda capturas, no graba tu pantalla y no lee tus archivos. No toca el juego: no lee su memoria, no aprieta teclas ni clics, no te da ninguna ventaja en partida; solo avisa a Athena tu héroe y tu rol. Su código está abierto en GitHub, en el repositorio de Athena, carpeta lector. Windows puede avisar «Windows protegió tu PC» porque el programa es nuevo y aún no tiene firma digital; no significa que tenga un virus. Puedes apagarlo con `/overlay lector` → Apagar el lector y desinstalarlo desde Configuración de Windows; sin el lector, tu overlay sigue funcionando con el retraso normal.',
-        ].join('\n');
-      const sent = await sendSensitive(interaction, content);
+      const parts = lectorGuideParts(en, downloadUrl);
+      const sent = await sendSensitiveParts(interaction, parts);
+      const manualUrl = 'https://soofiaa.github.io/athena-bot/manual.html';
       await interaction.reply({
         content: sent
           ? (en ? '📩 I sent you the reader download and steps by private message.' : '📩 Te mandé la descarga del lector y los pasos por mensaje privado.')
-          : `${en ? 'I could not DM you (are DMs closed?). Here it is, only you can see it:' : 'No pude mandarte un DM (¿los tienes cerrados?). Te lo dejo aquí, solo lo ves tú:'}\n${content}`,
+          : (en
+            ? `I could not DM you (are DMs closed?). Download the reader here, only you can see it: ${downloadUrl}\nStep by step and safety details: ${manualUrl}`
+            : `No pude mandarte un DM (¿los tienes cerrados?). Descarga el lector aquí, solo lo ves tú: ${downloadUrl}\nPaso a paso y detalles de seguridad: ${manualUrl}`),
         ephemeral: true,
       });
       return;
@@ -486,3 +514,5 @@ module.exports = {
 module.exports.sendSensitive = sendSensitive;
 module.exports.activationGuide = activationGuide;
 module.exports.accionLector = accionLector;
+module.exports.lectorGuideParts = lectorGuideParts;
+module.exports.sendSensitiveParts = sendSensitiveParts;
