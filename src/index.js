@@ -16,10 +16,10 @@ const {
   PermissionFlagsBits,
   AttachmentBuilder,
 } = require('discord.js');
-const { fetchPatches, patchNotesUrl } = require('./patches');
+const { fetchPatches, patchNotesUrl, buildPatchPayload } = require('./patches');
 const { loadState, saveState, getLang, setLang, configuredGuilds, getGuildConfig, setGuildConfig, deleteGuild, alreadyWelcomed, markWelcomed, getWelcomeMessage, setWelcomeMessage } = require('./state');
 const { fetchShop, groupItems, groupTitle, groupDescription, SHOP_URL, OFFICIAL_SHOP_URL } = require('./shop');
-const { onStatusChange } = require('./api');
+const { onStatusChange, getHeroes } = require('./api');
 const { fetchNews, isSeasonNews } = require('./news');
 const { tx, numberLocale } = require('./locale');
 const { startOverlayServer, refreshAll, checkExpirations } = require('./overlay');
@@ -69,18 +69,11 @@ if (!DISCORD_TOKEN || !CHANNEL_ID) {
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
-function patchEmbed(patch, lang = 'es') {
-  // Si Blizzard aún no traduce el parche en la página en español, se avisa
-  // igual pero con una nota honesta al principio de la tarjeta.
-  const description = patch.untranslated
-    ? `${tx(lang).patchUntranslated}\n\n${patch.description}`
-    : patch.description;
-  return new EmbedBuilder()
-    .setTitle(patch.title.slice(0, 256))
-    .setURL(patch.url)
-    .setDescription(description)
-    .setColor(0xf99e1a)
-    .setFooter({ text: `${patch.date} • ${tx(lang).sourceBlizzard}` });
+// Payload del parche: resumen con foto de cada héroe a la izquierda y
+// botón a la página oficial. Si OverFast no responde, va sin retratos.
+async function patchPayload(patch, lang = 'es', heroesApi) {
+  const heroes = heroesApi ?? (await getHeroes(lang).catch(() => []));
+  return buildPatchPayload(patch, heroes, lang);
 }
 
 // Destinos de los avisos automáticos: los servidores configurados con /configurar.
@@ -120,7 +113,11 @@ async function checkPatches() {
 
     // Un fetch por idioma; los IDs de parche son los mismos en ambos
     const byLang = {};
-    for (const lang of langs) byLang[lang] = await fetchPatches(lang);
+    const heroesByLang = {};
+    for (const lang of langs) {
+      byLang[lang] = await fetchPatches(lang);
+      heroesByLang[lang] = await getHeroes(lang).catch(() => []);
+    }
     const patches = byLang[langs[0]];
     if (patches.length === 0) {
       console.warn('No se encontraron parches en la página. ¿Cambió el formato?');
@@ -147,10 +144,12 @@ async function checkPatches() {
     if (nuevos.length === 0) return;
 
     for (const patch of nuevos) {
-      await sendToTargets(targets, (target) => {
-        const localized = byLang[target.lang].find((candidate) => candidate.key === patch.key) || patch;
-        return { embeds: [patchEmbed(localized, target.lang)] };
-      });
+      const payloads = {};
+      for (const lang of langs) {
+        const localized = byLang[lang].find((candidate) => candidate.key === patch.key) || patch;
+        payloads[lang] = await patchPayload(localized, lang, heroesByLang[lang]);
+      }
+      await sendToTargets(targets, (target) => payloads[target.lang]);
       // Guarda después de cada envío para no repetir si falla a mitad
       const current = loadState();
       saveState({ ...current, seen: [...current.seen, patch.key] });
@@ -587,7 +586,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await interaction.editReply(tx(lang).patchNone(patchNotesUrl(lang)));
         return;
       }
-      await interaction.editReply({ embeds: [patchEmbed(latest, lang)] });
+      await interaction.editReply(await patchPayload(latest, lang));
     } catch (err) {
       console.error('Error en /parche:', err.message);
       await interaction.editReply(tx(lang).patchError);
