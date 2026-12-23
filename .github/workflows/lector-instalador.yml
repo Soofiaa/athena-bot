@@ -35,6 +35,9 @@ jobs:
       - name: Probar el detector
         working-directory: lector
         run: python prueba_detector.py plantillas
+      - name: Probar la lógica del lector
+        working-directory: lector
+        run: python prueba_lector.py
       - name: Compilar el programa
         working-directory: lector
         run: >
@@ -68,9 +71,9 @@ jobs:
             1. Descarga Athena-Lector-Setup.exe y ábrelo con doble clic.
             2. Si Windows avisa de un editor desconocido: Más información → Ejecutar de todas formas.
             3. El lector muestra un código: en Discord usa /overlay lector, elige «Vincular con código» y pégalo.
-            4. Listo: parte con Windows y funciona solo. Puedes cerrar su ventana: queda abierto en la barra de tareas de Windows.
+            4. Listo: ábrelo desde el menú Inicio cuando vayas a jugar y funciona solo (no parte con Windows). Puedes cerrar su ventana: sigue en su ícono junto al reloj.
 
-            Optional reader for the Athena overlay: your badge follows your role live, automatically in every match. Download, double-click, and if Windows warns about an unknown publisher choose More info → Run anyway. Then link it in Discord with /overlay reader using the code it shows.
+            Optional reader for the Athena overlay: your badge follows your role live, automatically in every match. Download, double-click, and if Windows warns about an unknown publisher choose More info → Run anyway. Then link it in Discord with /overlay reader using the code it shows. It does not start with Windows: open it from the Start menu when you are going to play.
 
             Code signing policy: https://soofiaa.github.io/athena-bot/manual.html
           files: lector/Athena-Lector-Setup.exe
