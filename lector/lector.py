@@ -7,9 +7,11 @@ sale de tu computador: se procesa aquí y se descarta. No toca el juego
 (ni memoria, ni teclas, ni clics).
 
 Primera vez: muestra un código y la persona lo aprueba en Discord con
-/overlay lector. Después parte solo con Windows, escondido en la barra
-de tareas sin abrir la ventana, y funciona solo en cada partida, sin
-apretar nada. Solo captura cuando Overwatch está en primer plano.
+/overlay lector. No parte con Windows: la persona lo abre a mano desde
+el menú Inicio cuando va a jugar, y funciona solo en cada partida, sin
+apretar nada. Al cerrar la ventana queda en la barra de tareas; se sale
+con clic derecho en su ícono → Salir. Solo captura cuando Overwatch
+está en primer plano.
 """
 
 from __future__ import annotations
@@ -18,7 +20,6 @@ import ctypes
 import json
 import locale
 import os
-import sys
 import threading
 import time
 import urllib.request
@@ -30,7 +31,7 @@ from detector import Deteccion, Estabilizador, buscar_zona, cargar_plantillas, d
 
 SERVIDOR = "https://hpprodesk.tail0d9c6c.ts.net"
 ROLES_ATHENA = {"tanque": "tank", "dano": "damage", "apoyo": "support"}
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 
 # Logo real de Athena (64 px), incrustado para no depender de archivos.
 LOGO_PNG_B64 = (
@@ -348,15 +349,6 @@ def pantalla_virtual() -> tuple[int, int, int, int] | None:
         return None
 
 
-def partir_escondido(argumentos: list[str], config: dict) -> bool:
-    """Arranque con Windows (--arranque) ya vinculado: sin ventana.
-
-    Sin vincular sí se muestra, porque la persona necesita ver el
-    código. Abrirlo a mano (menú Inicio, sin el argumento) muestra la
-    ventana siempre."""
-    return "--arranque" in argumentos and bool(config.get("clave"))
-
-
 class Lector:
     def __init__(self, evento_mostrar=None) -> None:
         self._evento_mostrar = evento_mostrar
@@ -388,10 +380,6 @@ class Lector:
         NOCHE = "#10233f"
         ACENTO = "#0877b8"
         self.ventana = tk.Tk()
-        if partir_escondido(sys.argv[1:], self.config):
-            # Escondido antes de dibujar: ni un destello de ventana al
-            # prender el PC. Queda en la barra de tareas de Windows.
-            self.ventana.withdraw()
         self.ventana.title(self.t["titulo"])
         self.ventana.resizable(False, False)
         self.ventana.configure(bg=CIELO)
@@ -473,8 +461,7 @@ class Lector:
         try:
             if self._evento_mostrar and ctypes.windll.kernel32.WaitForSingleObject(  # type: ignore[attr-defined]
                     self._evento_mostrar, 0) == 0:
-                self.ventana.deiconify()
-                self.ventana.lift()
+                self._mostrar_ventana()
         except Exception:
             pass
         self.ventana.after(500, self._revisar_pedido_mostrar)
@@ -602,6 +589,11 @@ class Lector:
     def _ocultar(self) -> None:
         self.ventana.withdraw()
 
+    def _mostrar_ventana(self) -> None:
+        self.ventana.deiconify()
+        self.ventana.lift()
+        self.ventana.focus_force()
+
     def _salir(self) -> None:
         self.ventana.destroy()
         os._exit(0)
@@ -616,11 +608,19 @@ class Lector:
 
             imagen = Image.open(io.BytesIO(
                 base64.b64decode(LOGO_PNG_B64))).convert("RGBA")
+            # pystray llama la acción como accion(icono, item): sin esos
+            # dos argumentos el clic fallaba en silencio y el menú no
+            # hacía nada.
+            def mostrar(icono, item):
+                self.ventana.after(0, self._mostrar_ventana)
+
+            def salir(icono, item):
+                icono.stop()
+                self._salir()
+
             menu = pystray.Menu(
-                pystray.MenuItem(self.t["mostrar"],
-                                 lambda: self.ventana.after(0, self.ventana.deiconify),
-                                 default=True),
-                pystray.MenuItem(self.t["salir"], lambda: self._salir()),
+                pystray.MenuItem(self.t["mostrar"], mostrar, default=True),
+                pystray.MenuItem(self.t["salir"], salir),
             )
             pystray.Icon("athena-lector", imagen, self.t["titulo"], menu).run_detached()
         except Exception:
@@ -813,17 +813,17 @@ class Lector:
 
 
 def main() -> None:
-    # Una sola copia corriendo. Si ya está abierto escondido y la
-    # persona lo abre a mano (menú Inicio), se le pide a esa copia que
-    # muestre su ventana en vez de abrir un segundo lector. El arranque
-    # con Windows (--arranque) no pide mostrar nada.
+    # Una sola copia corriendo. Si ya está abierto en la barra de
+    # tareas y la persona lo abre de nuevo (menú Inicio), se le pide a
+    # esa copia que muestre su ventana en vez de abrir un segundo
+    # lector.
     evento = None
     try:
         kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
         evento = kernel32.CreateEventW(None, False, False, "AthenaLectorMostrar")
         mutex = kernel32.CreateMutexW(None, False, "AthenaLector")
         if kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
-            if "--arranque" not in sys.argv[1:] and evento:
+            if evento:
                 kernel32.SetEvent(evento)
             return
         _ = mutex
