@@ -7,30 +7,39 @@ sale de tu computador: se procesa aquí y se descarta. No toca el juego
 (ni memoria, ni teclas, ni clics).
 
 Primera vez: muestra un código y la persona lo aprueba en Discord con
-/overlay lector. Después parte solo con Windows, escondido en la barra
-de tareas sin abrir la ventana, y funciona solo en cada partida, sin
-apretar nada. Solo captura cuando Overwatch está en primer plano.
+/overlay lector. Después se abre a mano desde el menú Inicio antes de
+jugar y funciona solo en cada partida, sin apretar nada. No parte con
+Windows. Solo captura cuando Overwatch está en primer plano.
 """
 
 from __future__ import annotations
 
 import ctypes
+import io
 import json
 import locale
 import os
-import sys
+import re
 import threading
 import time
 import urllib.request
 from pathlib import Path
 
-from PIL import ImageGrab
+from PIL import Image
 
-from detector import Deteccion, Estabilizador, buscar_zona, cargar_plantillas, detectar_recorte
+import windows
+from detector import (Deteccion, Estabilizador, buscar_zona_en_esquina, caja_esquina,
+                      cargar_plantillas, detectar_recorte)
 
 SERVIDOR = "https://hpprodesk.tail0d9c6c.ts.net"
 ROLES_ATHENA = {"tanque": "tank", "dano": "damage", "apoyo": "support"}
-VERSION = "1.2.1"
+VERSION = "1.3.0"
+
+# Athena guarda el último rol sin vencimiento, así que basta avisar los
+# cambios. El aviso repetido solo sirve para enterarse de que el acceso
+# venció; si un envío falla se reintenta antes.
+SEGUNDOS_REPETIR_AVISO = 300
+SEGUNDOS_REINTENTO = 20
 
 # Logo real de Athena (64 px), incrustado para no depender de archivos.
 LOGO_PNG_B64 = (
@@ -141,7 +150,7 @@ TEXTOS = {
         "mostrar": "Mostrar",
         "esconder": "Esconder",
         "conectado_pildora": "● Conectado",
-        "cerrar_nota": "Puedes cerrar esta ventana con la X. El lector queda abierto en la barra de tareas de Windows y sigue trabajando solo. Para verlo de nuevo, clic en su ícono → Mostrar. Para cerrarlo de verdad, clic derecho → Salir.",
+        "cerrar_nota": "Puedes cerrar esta ventana con la X. El lector sigue trabajando desde su ícono junto al reloj (si no lo ves, está en la flechita ^). Clic derecho en ese ícono → Mostrar para verlo, o Salir para cerrarlo de verdad. No parte con Windows: ábrelo desde el menú Inicio cuando vayas a jugar.",
         "pie": "Solo miro el retrato de tu héroe en tu PC. No mando capturas.",
         "revocado": "Tu acceso al overlay venció o fue apagado. Si renuevas, vincula de nuevo con el código nuevo.",
         "privacidad": "Solo mira la esquina del retrato de tu héroe y avisa héroe y rol. No manda capturas, no graba tu pantalla, no lee tus archivos ni toca el juego. Código abierto en GitHub (Athena, carpeta lector).",
@@ -175,7 +184,7 @@ TEXTOS = {
         "mostrar": "Show",
         "esconder": "Hide",
         "conectado_pildora": "● Connected",
-        "cerrar_nota": "You can close this window with the X. The reader stays open in the Windows taskbar and keeps working by itself. To see it again, click its icon → Show. To really close it, right-click → Quit.",
+        "cerrar_nota": "You can close this window with the X. The reader keeps working from its icon next to the clock (if you do not see it, look under the ^ arrow). Right-click that icon → Show to see it, or Quit to really close it. It does not start with Windows: open it from the Start menu when you are going to play.",
         "pie": "I only look at your hero portrait on your PC. I send no screenshots.",
         "revocado": "Your overlay access expired or was turned off. If you renew, link again with the new code.",
         "privacidad": "It only looks at your hero portrait corner and reports hero and role. No screenshots, no screen recording, no file reading, and it does not touch the game. Open code on GitHub (Athena, lector folder).",
@@ -222,12 +231,20 @@ def pedir_json(ruta: str, cuerpo: dict | None = None) -> tuple[int, dict]:
     )
     try:
         with urllib.request.urlopen(peticion, timeout=10) as respuesta:
-            return respuesta.status, json.loads(respuesta.read() or b"{}")
+            datos = json.loads(respuesta.read() or b"{}")
+            return respuesta.status, datos if isinstance(datos, dict) else {}
     except urllib.error.HTTPError as error:
-        try:
-            return error.code, json.loads(error.read() or b"{}")
-        except Exception:
-            return error.code, {}
+        return error.code, {}
+
+
+def imagen_sana(datos: bytes) -> bool:
+    """¿Se puede abrir entera? Una página de error o una descarga cortada no."""
+    try:
+        with Image.open(io.BytesIO(datos)) as imagen:
+            imagen.load()
+        return True
+    except Exception:
+        return False
 
 
 def actualizar_plantillas(destino: Path, progreso=None) -> bool:
@@ -269,9 +286,19 @@ def actualizar_plantillas(destino: Path, progreso=None) -> bool:
         retratos = []
         for heroe in heroes:
             rol = roles.get(heroe.get("role", ""))
-            if rol and heroe.get("portrait") and heroe.get("key"):
-                retratos.append((destino / f"{rol}__{heroe['key']}.png",
-                                 heroe["portrait"]))
+            clave, url = str(heroe.get("key")), str(heroe.get("portrait"))
+            # La lista viene de internet: el nombre no puede salirse de la
+            # carpeta ni la dirección apuntar a un archivo de este PC.
+            if rol and re.fullmatch(r"[a-z0-9-]{1,40}", clave) \
+                    and url.startswith("https://"):
+                retratos.append((destino / f"{rol}__{clave}.png", url))
+        if len(retratos) >= 40:
+            # Un héroe que cambió de nombre o de rol dejaría dos retratos
+            # iguales, y con empate no se reconoce a ninguno de los dos.
+            vigentes = {archivo.name for archivo, _ in retratos}
+            for viejo in destino.glob("*.png"):
+                if viejo.name not in vigentes:
+                    viejo.unlink()
         bajados = sum(1 for archivo, _ in retratos
                       if archivo.exists() and archivo.stat().st_size > 0)
         avisar(bajados, len(retratos))
@@ -281,9 +308,9 @@ def actualizar_plantillas(destino: Path, progreso=None) -> bool:
                 continue
             try:
                 with urllib.request.urlopen(url, timeout=20) as imagen:
-                    datos = imagen.read()
-                if not datos:
-                    raise OSError("retrato vacío")
+                    datos = imagen.read(5_000_000)
+                if not imagen_sana(datos):
+                    raise OSError("retrato dañado o a medias")
                 # Escribir aparte y renombrar: un corte a mitad de camino
                 # no deja un png a medias que cuente como bueno.
                 temporal = archivo.with_suffix(".png.tmp")
@@ -305,58 +332,6 @@ def actualizar_plantillas(destino: Path, progreso=None) -> bool:
         return suficientes()
 
 
-def overwatch_en_primer_plano(pid_conocido: int | None) -> tuple[bool, int | None]:
-    """¿Overwatch es la ventana activa? Solo mira el nombre del proceso
-    de la ventana en primer plano (sin tocar el juego). Si algo falla,
-    devuelve True: ante la duda se detecta como siempre, nunca se deja
-    de detectar por un error de esta comprobación."""
-    try:
-        user32 = ctypes.windll.user32  # type: ignore[attr-defined]
-        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
-        ventana = user32.GetForegroundWindow()
-        if not ventana:
-            return True, pid_conocido
-        pid = ctypes.c_ulong(0)
-        user32.GetWindowThreadProcessId(ventana, ctypes.byref(pid))
-        if pid_conocido is not None and pid.value == pid_conocido:
-            return True, pid_conocido
-        proceso = kernel32.OpenProcess(0x1000, False, pid.value)  # QUERY_LIMITED
-        if not proceso:
-            return True, pid_conocido
-        try:
-            ruta = ctypes.create_unicode_buffer(512)
-            largo = ctypes.c_ulong(512)
-            if not kernel32.QueryFullProcessImageNameW(
-                    proceso, 0, ruta, ctypes.byref(largo)):
-                return True, pid_conocido
-        finally:
-            kernel32.CloseHandle(proceso)
-        if os.path.basename(ruta.value).lower() == "overwatch.exe":
-            return True, pid.value
-        return False, pid_conocido
-    except Exception:
-        return True, pid_conocido
-
-
-def pantalla_virtual() -> tuple[int, int, int, int] | None:
-    """Origen y tamaño de la pantalla virtual (todos los monitores)."""
-    try:
-        user32 = ctypes.windll.user32  # type: ignore[attr-defined]
-        return (user32.GetSystemMetrics(76), user32.GetSystemMetrics(77),
-                user32.GetSystemMetrics(78), user32.GetSystemMetrics(79))
-    except Exception:
-        return None
-
-
-def partir_escondido(argumentos: list[str], config: dict) -> bool:
-    """Arranque con Windows (--arranque) ya vinculado: sin ventana.
-
-    Sin vincular sí se muestra, porque la persona necesita ver el
-    código. Abrirlo a mano (menú Inicio, sin el argumento) muestra la
-    ventana siempre."""
-    return "--arranque" in argumentos and bool(config.get("clave"))
-
-
 class Lector:
     def __init__(self, evento_mostrar=None) -> None:
         self._evento_mostrar = evento_mostrar
@@ -365,20 +340,24 @@ class Lector:
         self.tk = tk
         self.datos = carpeta_datos()
         self.config = self._cargar_config()
-        self.idioma = self.config.get("idioma") or idioma_sistema()
+        self.idioma = self.config.get("idioma")
+        if self.idioma not in TEXTOS:
+            self.idioma = idioma_sistema()
         self.t = TEXTOS[self.idioma]
         self.pausado = False
         self.codigo: str | None = None
-        self.secreto: str | None = None
         self.estabilizador = Estabilizador()
         self.ultimo_aviso: tuple[str, str] | None = None
-        self.ultimo_envio = 0.0
+        self.proximo_envio = 0.0
+        self.enviando = False
         self.sin_detectar = 0
         self.rechazos_seguidos = 0
-        self.ultima_busqueda = 0.0
+        self.tamano_juego: tuple[int, int] | None = None
+        self.ultima_busqueda = float("-inf")
         self.espera_busqueda = 5.0  # backoff: 5, 10, 20, 30 s máx.
         self.intervalo = 1.0  # segundos entre lecturas, adaptativo
-        self._pid_overwatch: int | None = None
+        self._vinculacion = 0  # número del intento de vinculación en curso
+        self.icono = None
         self.plantillas = None
         self._cargar_plantillas()
 
@@ -388,10 +367,6 @@ class Lector:
         NOCHE = "#10233f"
         ACENTO = "#0877b8"
         self.ventana = tk.Tk()
-        if partir_escondido(sys.argv[1:], self.config):
-            # Escondido antes de dibujar: ni un destello de ventana al
-            # prender el PC. Queda en la barra de tareas de Windows.
-            self.ventana.withdraw()
         self.ventana.title(self.t["titulo"])
         self.ventana.resizable(False, False)
         self.ventana.configure(bg=CIELO)
@@ -432,7 +407,7 @@ class Lector:
         nota = tk.Frame(marco, bg="#ffffff", padx=12, pady=8)
         nota.pack(padx=16, pady=8, fill="x")
         tk.Label(nota, text=self.t["cerrar_nota"], font=("Segoe UI", 8),
-                 fg=NOCHE, bg="#ffffff", wraplength=380,
+                 fg=NOCHE, bg="#ffffff", wraplength=370,
                  justify="center").pack()
         fila = tk.Frame(marco, bg=CIELO, padx=12, pady=8)
         fila.pack()
@@ -463,50 +438,57 @@ class Lector:
         else:
             self._iniciar_vinculacion()
         self.ventana.after(1000, self._ciclo)
-        self.ventana.after(500, self._revisar_pedido_mostrar)
+        if self._evento_mostrar:
+            threading.Thread(target=self._escuchar_pedidos, daemon=True).start()
         self.ventana.mainloop()
 
-    def _revisar_pedido_mostrar(self) -> None:
+    def _escuchar_pedidos(self) -> None:
         # Abrirlo desde el menú Inicio con una copia ya corriendo
         # escondida: esa copia avisa por un evento de Windows y esta
         # ventana se muestra, sin abrir un segundo lector.
-        try:
-            if self._evento_mostrar and ctypes.windll.kernel32.WaitForSingleObject(  # type: ignore[attr-defined]
-                    self._evento_mostrar, 0) == 0:
-                self.ventana.deiconify()
-                self.ventana.lift()
-        except Exception:
-            pass
-        self.ventana.after(500, self._revisar_pedido_mostrar)
+        while windows.esperar_evento(self._evento_mostrar):
+            self.ventana.after(0, self._mostrar)
 
     # ---------- configuración y plantillas ----------
     def _cargar_config(self) -> dict:
         try:
-            return json.loads((self.datos / "config.json").read_text(encoding="utf-8"))
+            config = json.loads((self.datos / "config.json").read_text(encoding="utf-8"))
+            return config if isinstance(config, dict) else {}
         except Exception:
             return {}
 
     def _guardar_config(self) -> None:
-        (self.datos / "config.json").write_text(
-            json.dumps(self.config, indent=2), encoding="utf-8")
+        # Escribir aparte y renombrar: cerrar el programa justo aquí no
+        # puede dejar la config a medias (se perdería la vinculación).
+        try:
+            temporal = self.datos / "config.json.tmp"
+            temporal.write_text(json.dumps(self.config, indent=2), encoding="utf-8")
+            temporal.replace(self.datos / "config.json")
+        except OSError:
+            pass  # disco lleno o bloqueado: sigue funcionando en esta sesión
 
     def _cargar_plantillas(self) -> None:
         # Solo las descargadas en la carpeta de datos: el instalador no
         # trae retratos. Sin 40 o más, el lector aún se está preparando.
-        descargadas = self.datos / "plantillas"
-        if len(list(descargadas.glob("*.png"))) < 40:
-            self.plantillas = None
-            return
-        try:
-            self.plantillas = cargar_plantillas(descargadas)
-        except Exception:
-            self.plantillas = None
+        danadas: list[Path] = []
+        plantillas = cargar_plantillas(self.datos / "plantillas", danadas)
+        for archivo in danadas:
+            try:
+                # Sin él ni la marca semanal, se vuelve a bajar.
+                archivo.unlink()
+                (archivo.parent / ".actualizado").unlink(missing_ok=True)
+            except OSError:
+                pass
+        # Van dos variantes por héroe.
+        self.plantillas = plantillas if len(plantillas) >= 80 else None
 
     def _actualizar_plantillas_en_fondo(self) -> None:
         destino = self.datos / "plantillas"
         if self.plantillas:
             # Ya hay retratos: la revisión semanal va en silencio.
-            if actualizar_plantillas(destino):
+            antes = {png.name for png in destino.glob("*.png")}
+            actualizar_plantillas(destino)
+            if {png.name for png in destino.glob("*.png")} != antes:
                 self._cargar_plantillas()
             return
         # Primer arranque (o descarga que quedó a medias): bajar todo,
@@ -592,109 +574,153 @@ class Lector:
             self._mostrar_buscando()
         self._refrescar_botones()
 
-    def _desvincular(self) -> None:
+    def _olvidar_clave(self) -> None:
         self.config.pop("clave", None)
         self._guardar_config()
         self.estabilizador = Estabilizador()
         self.ultimo_aviso = None
+        self.rechazos_seguidos = 0
+
+    def _desvincular(self) -> None:
+        self._olvidar_clave()
         self._iniciar_vinculacion()
 
+    def _mostrar(self) -> None:
+        self.ventana.deiconify()
+        self.ventana.lift()
+        # Un instante «siempre encima»: así queda delante aunque Windows
+        # no le entregue el foco.
+        self.ventana.attributes("-topmost", True)
+        self.ventana.after(200, lambda: self.ventana.attributes("-topmost", False))
+        self.ventana.focus_force()
+
     def _ocultar(self) -> None:
-        self.ventana.withdraw()
+        if self.icono:
+            self.ventana.withdraw()
+        else:
+            self.ventana.iconify()  # sin ícono, esconderla la dejaría inalcanzable
 
     def _salir(self) -> None:
-        self.ventana.destroy()
-        os._exit(0)
+        # Desde la bandeja esto corre en el hilo de pystray: aquí no se
+        # puede tocar la ventana. Destruirla desde ese hilo lo dejaba
+        # esperando para siempre, con el proceso vivo sin ventana.
+        try:
+            if self.icono:
+                self.icono.visible = False  # si no, el ícono queda pintado
+        finally:
+            os._exit(0)
 
     def _iniciar_bandeja(self) -> None:
         try:
             import base64
-            import io
 
             import pystray
-            from PIL import Image
 
             imagen = Image.open(io.BytesIO(
                 base64.b64decode(LOGO_PNG_B64))).convert("RGBA")
             menu = pystray.Menu(
-                pystray.MenuItem(self.t["mostrar"],
-                                 lambda: self.ventana.after(0, self.ventana.deiconify),
+                pystray.MenuItem(lambda item: self.t["mostrar"],
+                                 lambda icono, item: self.ventana.after(0, self._mostrar),
                                  default=True),
-                pystray.MenuItem(self.t["salir"], lambda: self._salir()),
+                pystray.MenuItem(lambda item: self.t["salir"],
+                                 lambda icono, item: self._salir()),
             )
-            pystray.Icon("athena-lector", imagen, self.t["titulo"], menu).run_detached()
+            icono = pystray.Icon("athena-lector", imagen, self.t["titulo"], menu)
+            icono.run_detached()
+            self.icono = icono
         except Exception:
             pass  # sin bandeja, la ventana se minimiza como cualquier otra
 
     # ---------- vinculación ----------
-    def _iniciar_vinculacion(self) -> None:
+    def _iniciar_vinculacion(self, aviso: str = "") -> None:
         # Sin vincular la ventana tiene que verse: ahí va el código.
         # Esto también lo despierta si el acceso se cortó escondido.
         self.ventana.deiconify()
         self.codigo = None
-        self.secreto = None
+        self._vinculacion += 1
         self.estado.config(text=self.t["vincular_titulo"])
-        self.detalle.config(text=self.t["vincular_pasos"])
-        self.etiqueta_codigo.config(text="…")
+        self._mostrar_codigo("…", aviso)
         self._refrescar_botones()
-        threading.Thread(target=self._pedir_codigo, daemon=True).start()
+        threading.Thread(target=self._vincular_en_fondo,
+                         args=(self._vinculacion, aviso), daemon=True).start()
 
-    def _pedir_codigo(self) -> None:
-        try:
-            estado, datos = pedir_json("/lector/vincular/iniciar")
-        except Exception:
-            estado, datos = 0, {}
-        if estado == 200 and datos.get("codigo"):
-            self.codigo = datos["codigo"]
-            self.secreto = datos["secreto"]
-            self.ventana.after(0, lambda: self.etiqueta_codigo.config(text=self.codigo))
-            threading.Thread(target=self._esperar_aprobacion, daemon=True).start()
-        else:
-            self.ventana.after(0, lambda: self.detalle.config(text=self.t["sin_conexion"]))
-            time.sleep(10)
-            if not self.config.get("clave"):
-                self._pedir_codigo()
+    def _mostrar_codigo(self, codigo: str, aviso: str = "") -> None:
+        if self.config.get("clave"):
+            return
+        self.etiqueta_codigo.config(text=codigo)
+        pasos = self.t["vincular_pasos"]
+        self.detalle.config(text=f"{self.t[aviso]}\n\n{pasos}" if aviso else pasos)
 
-    def _esperar_aprobacion(self) -> None:
-        while self.secreto and not self.config.get("clave"):
+    def _vincular_en_fondo(self, intento: int, aviso: str) -> None:
+        """Pide un código y espera la aprobación. Si el código vence, pide
+        otro sin volver a abrir la ventana."""
+        espera = 10
+        while intento == self._vinculacion:
+            try:
+                estado, datos = pedir_json("/lector/vincular/iniciar")
+            except Exception:
+                estado, datos = 0, {}
+            codigo, secreto = datos.get("codigo"), datos.get("secreto")
+            if estado != 200 or not codigo or not secreto:
+                self.ventana.after(0, lambda: self.detalle.config(text=self.t["sin_conexion"]))
+                time.sleep(espera)
+                espera = min(espera * 2, 60)
+                continue
+            espera = 10
+            self.codigo = codigo
+            self.ventana.after(0, self._mostrar_codigo, codigo, aviso)
+            respuesta = self._esperar_aprobacion(secreto, intento)
+            if respuesta.get("estado") == "ok":
+                self.ventana.after(0, self._vinculado, respuesta)
+                return
+            if respuesta.get("estado") == "sin-acceso":
+                aviso = "revocado"
+
+    def _esperar_aprobacion(self, secreto: str, intento: int) -> dict:
+        while intento == self._vinculacion:
             time.sleep(3)
             try:
-                estado, datos = pedir_json("/lector/vincular/estado",
-                                           {"secreto": self.secreto})
+                _, datos = pedir_json("/lector/vincular/estado", {"secreto": secreto})
             except Exception:
                 continue
             if datos.get("estado") == "ok" and datos.get("clave"):
-                self.config["clave"] = datos["clave"]
-                if datos.get("idioma") in TEXTOS:
-                    self.config["idioma"] = datos["idioma"]
-                    self.idioma = datos["idioma"]
-                    self.t = TEXTOS[self.idioma]
-                self._guardar_config()
-                self.codigo = None
-                self.secreto = None
-                self.ventana.after(0, self._vinculado)
-                return
+                return datos
             if datos.get("estado") in ("vencido", "sin-acceso"):
-                self.ventana.after(0, self._iniciar_vinculacion)
-                return
+                return datos
+        return {}
 
-    def _vinculado(self) -> None:
+    def _vinculado(self, datos: dict) -> None:
+        self.config["clave"] = datos["clave"]
+        if datos.get("idioma") in TEXTOS:
+            self.config["idioma"] = self.idioma = datos["idioma"]
+            self.t = TEXTOS[self.idioma]
+        self._guardar_config()
+        self.codigo = None
         self.ventana.title(self.t["titulo"])
         self.boton_copiar.config(text=self.t["copiar"])
         self.boton_desvincular.config(text=self.t["desvincular"])
         self.boton_salir.config(text=self.t["salir"])
+        if self.icono:
+            self.icono.update_menu()  # el idioma pudo cambiar
         self._mostrar_buscando()
         if self.plantillas:
             self.detalle.config(text=self.t["conectado"])
 
     # ---------- detección y aviso ----------
     def _zona(self, ancho: int, alto: int):
-        zonas = self.config.get("zonas") or {}
-        zona = zonas.get(f"{ancho}x{alto}")
-        return tuple(zona) if zona else None
+        try:
+            x0, y0, x1, y1 = map(float, self.config["zonas"][f"{ancho}x{alto}"])
+        except (KeyError, TypeError, ValueError):
+            return None  # sin buscar aún, o la config está dañada
+        valida = -0.1 < x0 < x1 <= 1 and 0 <= y0 < y1 <= 1
+        return (x0, y0, x1, y1) if valida else None
 
     def _guardar_zona(self, ancho: int, alto: int, zona) -> None:
-        self.config.setdefault("zonas", {})[f"{ancho}x{alto}"] = list(zona)
+        if zona == self._zona(ancho, alto):
+            return
+        if not isinstance(self.config.get("zonas"), dict):
+            self.config["zonas"] = {}
+        self.config["zonas"][f"{ancho}x{alto}"] = list(zona)
         self._guardar_config()
 
     def _ciclo(self) -> None:
@@ -706,41 +732,45 @@ class Lector:
         espera_ms = 1000
         try:
             if self.config.get("clave") and not self.pausado and self.plantillas:
-                en_juego, self._pid_overwatch = overwatch_en_primer_plano(
-                    self._pid_overwatch)
-                if en_juego:
-                    espera_ms = int(self._detectar_una_vez() * 1000)
-                else:
-                    espera_ms = 3000
+                espera_ms = 3000
+                area = windows.area_de_overwatch()
+                if area:
+                    espera_ms = int(self._detectar_una_vez(area) * 1000)
         except Exception:
             pass  # un error de lectura no bota el programa
         self.ventana.after(espera_ms, self._ciclo)
 
-    def _detectar_una_vez(self) -> float:
-        """Una lectura. Devuelve los segundos hasta la próxima."""
+    def _detectar_una_vez(self, area: tuple[int, int, int, int]) -> float:
+        """Una lectura. Devuelve los segundos hasta la próxima.
+
+        `area` es dónde está el juego: (x, y, ancho, alto) en pantalla."""
         segundos = self.intervalo
-        virtual = pantalla_virtual()
-        zona = self._zona(virtual[2], virtual[3]) if virtual else None
+        x, y, ancho, alto = area
+        if (ancho, alto) != self.tamano_juego:
+            # Otra resolución: no arrastrar la espera larga de la anterior.
+            self.tamano_juego = (ancho, alto)
+            self.ultima_busqueda = float("-inf")
+            self.espera_busqueda = 5.0
+        zona = self._zona(ancho, alto)
         deteccion = None
-        if virtual and zona:
-            # Zona conocida: capturar SOLO ese pedacito (unos 84x98 px),
-            # no la pantalla completa ni ambos monitores.
-            ox, oy, ancho, alto = virtual
-            caja = (ox + int(zona[0] * ancho), oy + int(zona[1] * alto),
-                    ox + int(zona[2] * ancho), oy + int(zona[3] * alto))
-            recorte = ImageGrab.grab(bbox=caja).convert("RGB")
+        if zona:
+            # Zona conocida: capturar SOLO ese pedacito (unos 84x98 px).
+            x0, y0 = int(zona[0] * ancho), int(zona[1] * alto)
+            recorte = windows.capturar(x + x0, y + y0, max(1, int(zona[2] * ancho) - x0),
+                                       max(1, int(zona[3] * alto) - y0))
             deteccion = detectar_recorte(recorte, self.plantillas)
         if deteccion is None or not deteccion.segura:
             self.sin_detectar += 1
             # Sin zona conocida o sin calce: buscarla sola, con backoff
             # creciente para no gastar CPU en menús (5, 10, 20, 30 s).
             if self.sin_detectar >= 3 and \
-                    time.time() - self.ultima_busqueda >= self.espera_busqueda:
-                self.ultima_busqueda = time.time()
+                    time.monotonic() - self.ultima_busqueda >= self.espera_busqueda:
+                self.ultima_busqueda = time.monotonic()
                 self.espera_busqueda = min(self.espera_busqueda * 2, 30.0)
-                captura = ImageGrab.grab().convert("RGB")
-                ancho, alto = captura.size
-                encontrado = buscar_zona(captura, self.plantillas)
+                # Solo la esquina de abajo a la izquierda del juego.
+                x0, y0, x1, y1 = caja_esquina(ancho, alto)
+                esquina = windows.capturar(x + x0, y + y0, x1 - x0, y1 - y0)
+                encontrado = buscar_zona_en_esquina(esquina, (ancho, alto), self.plantillas)
                 if encontrado:
                     zona, deteccion = encontrado
                     self._guardar_zona(ancho, alto, zona)
@@ -779,19 +809,21 @@ class Lector:
         return self.intervalo
 
     def _avisar(self, rol: str, heroe: str) -> None:
-        ahora = time.time()
-        if (rol, heroe) == self.ultimo_aviso and ahora - self.ultimo_envio < 20:
+        # Un envío a la vez: con el servidor lento no se acumulan hilos ni
+        # llega un rol viejo después del nuevo.
+        ahora = time.monotonic()
+        if self.enviando or ((rol, heroe) == self.ultimo_aviso and ahora < self.proximo_envio):
             return
+        self.enviando = True
         self.ultimo_aviso = (rol, heroe)
-        self.ultimo_envio = ahora
-        clave = self.config.get("clave")
+        self.proximo_envio = ahora + SEGUNDOS_REINTENTO
+        threading.Thread(target=self._enviar, args=(self.config.get("clave"), rol, heroe),
+                         daemon=True).start()
 
-        def enviar() -> None:
-            try:
-                estado, _ = pedir_json(f"/lector/{clave}",
-                                       {"hero": heroe, "role": ROLES_ATHENA[rol]})
-            except Exception:
-                return  # sin conexión: el overlay vuelve solo al rol de siempre
+    def _enviar(self, clave: str, rol: str, heroe: str) -> None:
+        try:
+            estado, _ = pedir_json(f"/lector/{clave}",
+                                   {"hero": heroe, "role": ROLES_ATHENA[rol]})
             if estado == 404:
                 # Acceso vencido o lector apagado desde Discord. Solo se
                 # desvincula tras 3 rechazos seguidos: un 404 transitorio
@@ -799,37 +831,29 @@ class Lector:
                 # de nuevo.
                 self.rechazos_seguidos += 1
                 if self.rechazos_seguidos >= 3:
-                    self.config.pop("clave", None)
-                    self._guardar_config()
-                    self.ventana.after(0, self._acceso_cortado)
+                    self.ventana.after(0, self._acceso_cortado, clave)
             elif estado == 200:
                 self.rechazos_seguidos = 0
+                self.proximo_envio = time.monotonic() + SEGUNDOS_REPETIR_AVISO
+        except Exception:
+            pass  # sin conexión: Athena mantiene el último rol y se reintenta
+        finally:
+            self.enviando = False
 
-        threading.Thread(target=enviar, daemon=True).start()
-
-    def _acceso_cortado(self) -> None:
-        self._iniciar_vinculacion()
-        self.detalle.config(text=self.t["revocado"])
+    def _acceso_cortado(self, clave: str) -> None:
+        if self.config.get("clave") != clave:
+            return  # respuesta atrasada de una clave que ya no se usa
+        self._olvidar_clave()
+        self._iniciar_vinculacion("revocado")
 
 
 def main() -> None:
     # Una sola copia corriendo. Si ya está abierto escondido y la
-    # persona lo abre a mano (menú Inicio), se le pide a esa copia que
-    # muestre su ventana en vez de abrir un segundo lector. El arranque
-    # con Windows (--arranque) no pide mostrar nada.
-    evento = None
-    try:
-        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
-        evento = kernel32.CreateEventW(None, False, False, "AthenaLectorMostrar")
-        mutex = kernel32.CreateMutexW(None, False, "AthenaLector")
-        if kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
-            if "--arranque" not in sys.argv[1:] and evento:
-                kernel32.SetEvent(evento)
-            return
-        _ = mutex
-    except Exception:
-        evento = None
-    Lector(evento)
+    # persona lo abre de nuevo (menú Inicio), se le pide a esa copia que
+    # muestre su ventana en vez de abrir un segundo lector.
+    primera, evento = windows.instancia_unica()
+    if primera:
+        Lector(evento)
 
 
 if __name__ == "__main__":

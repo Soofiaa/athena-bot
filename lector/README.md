@@ -18,26 +18,35 @@ Con el lector, la insignia cambia sola mientras juegas.
    es nuevo y no tiene firma pagada.
 4. El lector se abre y muestra un código. En Discord usa
    `/overlay lector` → **Vincular con código** y pégalo.
-5. Listo: parte con Windows escondido en la barra de tareas, sin
-   abrir su ventana, y funciona solo. Solo mira tu pantalla cuando
-   Overwatch está en primer plano; sin el juego abierto no captura
-   nada. Para ver su ventana, ábrelo desde el menú Inicio o haz clic
-   en su ícono en la barra de tareas → **Mostrar**.
+5. Listo. No parte con Windows: cuando vayas a jugar, ábrelo desde el
+   menú Inicio (**Athena Lector**) y funciona solo. Solo mira tu
+   pantalla cuando Overwatch está en primer plano; sin el juego al
+   frente no captura nada.
 6. Al abrirse por primera vez descarga los retratos de los héroes
    desde internet, una sola vez (necesita internet para eso). No van
    dentro del instalador. Después los revisa solo una vez por semana,
    así un héroe nuevo aparece sin reinstalar.
 
+## Usarlo
+
+- Puedes cerrar su ventana con la X: sigue trabajando desde su ícono
+  junto al reloj. Si no ves el ícono, está en la flechita **^**.
+- Clic derecho en ese ícono → **Mostrar** para ver la ventana, o
+  **Salir** para cerrarlo de verdad. Abrirlo de nuevo desde el menú
+  Inicio también muestra la ventana.
+- Si vienes de una versión anterior que partía con Windows, instalar
+  esta quita ese inicio automático.
+
 ## Qué mira y qué envía
 
-- Mira solo la esquina del retrato de tu héroe en tu pantalla, una vez
-  por segundo, en tu propio PC.
+- Mira solo la esquina del retrato de tu héroe en tu pantalla, cada 1 o
+  2 segundos, en tu propio PC. Da lo mismo en qué monitor juegues.
 - Reconoce el héroe comparándolo con los retratos oficiales y le avisa
   a Athena solo **héroe y rol**.
 - Ninguna captura sale de tu computador: se procesa ahí y se descarta.
 - No toca el juego: ni memoria, ni teclas, ni clics.
-- Si no hay señal (lector cerrado, menús), el overlay vuelve solo al
-  rol de siempre. El rol fijo de `/overlay rol` manda sobre el lector
+- Si no hay señal (lector cerrado, menús), el overlay se queda en el
+  último rol detectado. El rol fijo de `/overlay rol` manda sobre el lector
   hasta que vuelvas a elegir **Automático con el lector**.
 
 ## Apagar o desinstalar
@@ -51,6 +60,8 @@ Con el lector, la insignia cambia sola mientras juegas.
 ## Para desarrollar
 
 - `lector.py` — ventana, bandeja, vinculación por código y avisos.
+- `windows.py` — todo lo que se le pide a Windows: si Overwatch está en
+  primer plano, copiar el pedacito de pantalla y una sola copia abierta.
 - `detector.py` — reconocimiento del retrato y búsqueda automática de
   la zona según resolución.
 - `descargar_plantillas.py` — baja los retratos de héroes de OverFast
@@ -59,7 +70,9 @@ Con el lector, la insignia cambia sola mientras juegas.
   `%APPDATA%\AthenaLector\plantillas` y los actualiza solo una vez por
   semana, así un héroe nuevo aparece sin reinstalar.
 - `version_info.txt` — datos de versión del `.exe` para PyInstaller.
-- `prueba_detector.py` — autoprueba con pantallas sintéticas.
+- `prueba_detector.py` — autoprueba con los retratos reales.
+- `prueba_lector.py` — autoprueba de la lógica (avisos, vinculación,
+  retratos dañados, monitores), sin juego, internet ni Windows.
 - `instalador.nsi` — instalador NSIS por usuario. El `.exe` se compila
   con PyInstaller (`--version-file version_info.txt`, sin `--add-data`
   de plantillas: los retratos no van en el paquete) y Athena sirve la
@@ -67,3 +80,15 @@ Con el lector, la insignia cambia sola mientras juegas.
   El workflow de GitHub Actions para automatizar la compilación quedó
   preparado pero no subido: la integración de GitHub no tiene permiso
   de workflows, así que hay que agregarlo una vez desde la web.
+
+### Probar a mano en Windows antes de publicar
+
+1. Clic derecho en el ícono junto al reloj: aparece **Mostrar** y
+   **Salir**. **Mostrar** trae la ventana al frente.
+2. **Salir**: en el Administrador de tareas no queda `Athena-Lector.exe`,
+   y abrirlo de nuevo desde el menú Inicio funciona.
+3. Con Overwatch: reconoce el héroe en 2 a 4 segundos. Repetir con dos
+   monitores, con el juego en el segundo, y con la escala de Windows en
+   125 % o más.
+4. Instalar encima de una 1.2.1 y reiniciar: ya no parte solo, y la
+   vinculación se conserva.
