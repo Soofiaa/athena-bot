@@ -1,182 +1,227 @@
-"""Autoprueba del detector con los retratos oficiales reales.
+"""Autoprueba del detector con los íconos oficiales y capturas reales.
 
-Arma pantallas sintéticas pegando un retrato oficial donde iría el HUD
-y verifica que la búsqueda automática de zona lo encuentra, que un menú
-sin retrato no detecta nada y que el estabilizador exige dos lecturas.
-Uso: python prueba_detector.py [carpeta-plantillas] [captura-real-hanzo.png]
+- Capturas reales: capturas_prueba/<rol>__<heroe>__<caso>.png es el pedacito
+  de pantalla que mira el lector, recortado de una captura 1920x1080.
+- Simuladas: tarjetas de cada héroe dibujadas como las del HUD real. Miden si
+  los íconos se confunden entre sí; no reemplazan a las capturas reales.
+Uso: python prueba_detector.py [carpeta-iconos] [captura-completa-sin-hud.png ...]
 """
 
 from __future__ import annotations
 
 import sys
+import unittest
+from functools import lru_cache
 from pathlib import Path
 
+import detector  # antes que numpy: fija sus hilos
+import numpy as np
+from detector import Deteccion, Estabilizador, Iconos, caja_habilidades, cargar_iconos, detectar
+from hud_de_prueba import dibujar_tarjetas
 from PIL import Image
 
-from detector import (Deteccion, Estabilizador, buscar_zona, cargar_plantillas,
-                      detectar, detectar_recorte, recortar)
-
-# La consola de Windows en CI usa cp1252 y no puede imprimir ✓/✗:
-# sin esto la autoprueba se cae con UnicodeEncodeError en GitHub Actions.
+# La consola de Windows en CI usa cp1252 y no puede imprimir ✓/✗.
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-CARPETA = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent / "plantillas"
+AQUI = Path(__file__).parent
+CARPETA = AQUI / "iconos"
+SIN_HUD: list[str] = []
+REALES = sorted((AQUI / "capturas_prueba").glob("*.png"))
 
 
-def pantalla_con(plantilla: Path, ancho=1920, alto=1080, escala=0.125, x_frac=0.015):
-    pantalla = Image.new("RGB", (ancho, alto), (24, 32, 48))
-    retrato = Image.open(plantilla).convert("RGBA")
-    lado = int(alto * escala)
-    retrato = retrato.resize((lado, lado))
-    x = int(ancho * x_frac)
-    y = alto - lado - int(alto * 0.01)
-    pantalla.paste(retrato, (x, y), retrato)
-    return pantalla
+@lru_cache(maxsize=16)
+def fondo(semilla: int, ancho=1920, alto=1080) -> Image.Image:
+    """Fondo revuelto: manchas grandes más grano fino."""
+    azar = np.random.default_rng(semilla)
+    imagen = Image.fromarray(azar.integers(0, 255, (12, 20, 3), dtype="uint8"))
+    imagen = imagen.resize((ancho, alto), Image.Resampling.BICUBIC)
+    grano = azar.integers(-25, 25, (alto, ancho, 1))
+    return Image.fromarray(np.clip(np.asarray(imagen) + grano, 0, 255).astype("uint8"))
 
 
-def main() -> int:
-    plantillas = cargar_plantillas(CARPETA)
-    print(f"Plantillas: {len(plantillas)}")
-    fallas = []
+def mirar(pantalla: Image.Image, iconos: Iconos) -> Deteccion:
+    return detectar(pantalla.crop(caja_habilidades(*pantalla.size)), pantalla.size, iconos)
 
-    casos = [
-        ("apoyo__ana.png", "apoyo", "ana", {}),
-        ("tanque__dva.png", "tanque", "dva", {"escala": 0.10}),
-        ("dano__tracer.png", "dano", "tracer", {"escala": 0.15, "x_frac": 0.03}),
-        ("apoyo__kiriko.png", "apoyo", "kiriko", {"ancho": 2560, "alto": 1440}),
-    ]
-    for archivo, rol, heroe, opciones in casos:
-        pantalla = pantalla_con(CARPETA / archivo, **opciones)
-        encontrado = buscar_zona(pantalla, plantillas)
-        if not encontrado:
-            fallas.append(f"{archivo}: la búsqueda automática no encontró zona")
-            print(f"✗ {archivo}: sin zona")
-            continue
-        zona, deteccion = encontrado
-        ok = deteccion.rol == rol and deteccion.heroe == heroe and deteccion.segura
-        print(f"{'✓' if ok else '✗'} {archivo}: {deteccion.rol}/{deteccion.heroe} "
-              f"confianza {deteccion.confianza:.2f} segunda {deteccion.segunda:.2f} zona {zona}")
-        if not ok:
-            fallas.append(f"{archivo}: detectó {deteccion.rol}/{deteccion.heroe}")
-        # Con la zona encontrada, la detección directa también acierta.
-        directa = detectar(pantalla, plantillas, zona)
-        if not (directa.segura and directa.heroe == heroe):
-            fallas.append(f"{archivo}: detección directa en la zona no segura")
 
-    menu = Image.new("RGB", (1920, 1080), (24, 32, 48))
-    if buscar_zona(menu, plantillas) is not None:
-        fallas.append("menú sin retrato detectó algo")
-        print("✗ menú sin retrato detectó algo")
-    else:
-        print("✓ menú sin retrato: no detecta")
+class ConIconos(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.iconos = cargar_iconos(CARPETA)
+        cls.dibujos = {clave: cls.iconos.dibujos(clave) for clave in cls.iconos.heroes}
 
-    # Captura real del HUD (Hanzo, campo de tiros, 1920x1080): con el
-    # detector anterior buscar_zona devolvía None (mejor Hanzo 0,44);
-    # ahora debe dar dano/hanzo seguro (~0,67, segunda ~0,38). La
-    # captura no va en el repo por tamaño; se pasa como argumento.
-    if len(sys.argv) > 2:
-        real = Image.open(sys.argv[2]).convert("RGB")
-        encontrado = buscar_zona(real, plantillas)
-        if encontrado and encontrado[1].heroe == "hanzo" and encontrado[1].segura:
-            d = encontrado[1]
-            print(f"✓ captura real: {d.rol}/{d.heroe} confianza "
-                  f"{d.confianza:.2f} segunda {d.segunda:.2f}")
-        else:
-            fallas.append(f"captura real: {encontrado}")
-            print(f"✗ captura real: {encontrado}")
+    def assertHeroe(self, d: Deteccion, rol, heroe):
+        self.assertTrue(d.segura, d)
+        self.assertEqual((d.rol, d.heroe), (rol, heroe))
 
-    estabilizador = Estabilizador()
-    ana = Deteccion("ana", "apoyo", 0.95, 0.10)
-    nada = Deteccion(None, None, 0.10, 0.05)
-    secuencia = [estabilizador.alimentar(d) for d in (ana, nada, ana, ana)]
-    if secuencia != [None, None, None, ("apoyo", "ana")]:
-        fallas.append(f"estabilizador: {secuencia}")
-        print(f"✗ estabilizador: {secuencia}")
-    else:
-        print("✓ estabilizador exige dos lecturas seguidas")
 
-    # Repetición de muerte / espectar: el rol fijado no cambia.
-    fijado = Estabilizador()
-    dva = Deteccion("dva", "tanque", 0.95, 0.10)
-    kiriko = Deteccion("kiriko", "apoyo", 0.95, 0.10)
-    for d in (ana, ana):
-        fijado.alimentar(d)
-    repeticion = [fijado.alimentar(dva) for _ in range(10)]
-    vuelta = [fijado.alimentar(ana) for _ in range(2)]
-    if set(repeticion + vuelta) != {("apoyo", "ana")}:
-        fallas.append(f"repetición cambió el rol: {repeticion} {vuelta}")
-        print("✗ repetición de muerte cambia el rol fijado")
-    else:
-        print("✓ repetición/espectar no cambia el rol fijado")
+class CapturasReales(ConIconos):
+    def test_dan_heroe_y_rol_seguros(self):
+        self.assertTrue(REALES)
+        for ruta in REALES:
+            rol, heroe, caso = ruta.stem.split("__")
+            with self.subTest(ruta.stem):
+                d = detectar(Image.open(ruta), (1920, 1080), self.iconos)
+                print(f"  {ruta.stem}: {d.rol}/{d.heroe} {d.confianza:.3f}, segundo {d.segunda:.3f}")
+                self.assertHeroe(d, rol, heroe)
 
-    # Cambio de héroe dentro del mismo rol: sí se detecta.
-    cambio = [fijado.alimentar(kiriko) for _ in range(2)]
-    if cambio[-1] != ("apoyo", "kiriko"):
-        fallas.append(f"cambio mismo rol: {cambio}")
-        print("✗ cambio de héroe en el mismo rol no se detecta")
-    else:
-        print("✓ cambio de héroe en el mismo rol se detecta")
+    def test_iguales_en_otras_resoluciones(self):
+        for ruta in REALES:
+            rol, heroe, _ = ruta.stem.split("__")
+            pantalla = Image.new("RGB", (1920, 1080))
+            pantalla.paste(Image.open(ruta), caja_habilidades(1920, 1080)[:2])
+            for tamano in ((1280, 720), (1600, 900), (2560, 1440), (3840, 2160)):
+                with self.subTest(ruta.stem, tamano=tamano):
+                    self.assertHeroe(mirar(pantalla.resize(tamano, Image.Resampling.LANCZOS),
+                                           self.iconos), rol, heroe)
 
-    # Salir de la partida (20 s sin retrato) suelta el rol.
-    for _ in range(20):
-        fijado.alimentar(nada)
-    nueva = [fijado.alimentar(dva) for _ in range(2)]
-    if nueva[-1] != ("tanque", "dva"):
-        fallas.append(f"tras menú no cambia de rol: {nueva}")
-        print("✗ tras salir de la partida no cambia de rol")
-    else:
-        print("✓ tras salir de la partida el rol puede cambiar")
+    def test_un_heroe_que_aun_no_conoce_no_da_ninguno(self):
+        for ruta in REALES:
+            rol, heroe, _ = ruta.stem.split("__")
+            otros = Iconos({k: v for k, v in self.dibujos.items() if k != (rol, heroe)})
+            with self.subTest(ruta.stem):
+                self.assertFalse(detectar(Image.open(ruta), (1920, 1080), otros).segura)
 
-    # Cola abierta: otro rol sostenido 45 s también cambia.
-    abierta = Estabilizador()
-    for d in (ana, ana):
-        abierta.alimentar(d)
-    sostenido = [abierta.alimentar(dva) for _ in range(45)]
-    if sostenido[43] != ("apoyo", "ana") or sostenido[-1] != ("tanque", "dva"):
-        fallas.append("cola abierta: cambio sostenido incorrecto")
-        print("✗ cola abierta no cambia tras 45 s sostenidos")
-    else:
-        print("✓ cola abierta cambia tras 45 s sostenidos")
 
-    # Frecuencia adaptativa: los plazos se cuentan en segundos reales.
-    # Sin retrato cada 2 s, el rol se suelta a los 20 s (10 lecturas).
-    espaciado = Estabilizador()
-    for d in (ana, ana):
-        espaciado.alimentar(d)
-    for _ in range(9):
-        espaciado.alimentar(nada, segundos=2.0)
-    if espaciado.actual != ("apoyo", "ana"):
-        fallas.append("desbloqueo espaciado: soltó antes de 20 s")
-        print("✗ desbloqueo con lecturas cada 2 s suelta antes de tiempo")
-    else:
-        espaciado.alimentar(nada, segundos=2.0)
-        if espaciado.actual is not None:
-            fallas.append("desbloqueo espaciado: no soltó a los 20 s")
-            print("✗ desbloqueo con lecturas cada 2 s no suelta a los 20 s")
-        else:
-            print("✓ desbloqueo a los 20 s con lecturas cada 2 s")
-
-    # Captura solo de la zona (bbox): detectar_recorte calza igual.
-    if len(sys.argv) > 2:
-        real = Image.open(sys.argv[2]).convert("RGB")
-        encontrado = buscar_zona(real, plantillas)
-        if encontrado:
-            zona, _ = encontrado
-            directa = detectar_recorte(recortar(real, zona), plantillas)
-            if directa.segura and directa.heroe == "hanzo":
-                print(f"✓ recorte bbox: {directa.rol}/{directa.heroe} "
-                      f"confianza {directa.confianza:.2f}")
+class Simuladas(ConIconos):
+    def correr(self, estados):
+        """(héroe correcto, sin decidir, equivocados) entre todos los héroes."""
+        bien, nada, mal = 0, [], []
+        for n, (clave, dibujos) in enumerate(self.dibujos.items()):
+            d = mirar(dibujar_tarjetas(fondo(n % 12), dibujos[:len(estados)], estados), self.iconos)
+            if not d.segura:
+                nada.append(clave[1])
+            elif (d.rol, d.heroe) == clave:
+                bien += 1
             else:
-                fallas.append(f"recorte bbox: {directa}")
-                print(f"✗ recorte bbox: {directa}")
+                mal.append((clave[1], d.heroe))
+        print(f"  {estados}: {bien} bien, {len(nada)} sin decidir {nada[:6]}, equivocados {mal}")
+        return bien, nada, mal
 
-    if fallas:
-        print("RESULTADO: fallas:", "; ".join(fallas))
-        return 1
-    print("RESULTADO: todo pasa")
-    return 0
+    def test_todos_los_heroes_con_dos_listas(self):
+        self.assertGreaterEqual(len(self.dibujos), 40)
+        self.assertEqual(self.correr(["lista", "lista"])[1:], ([], []))
+
+    def test_dos_listas_y_una_bloqueada(self):
+        self.assertEqual(self.correr(["bloqueada", "lista", "lista"])[1:], ([], []))
+
+    def test_enfriando_puede_no_decidir_pero_nunca_equivocarse(self):
+        for estados in (["enfriando", "lista", "lista"], ["lista", "enfriando"],
+                        ["enfriando"] * 3, ["recién usada"] * 3, ["casi lista"] * 3):
+            self.assertEqual(self.correr(estados)[2], [])
+
+    def test_una_enfriando_y_dos_listas_da_el_heroe(self):
+        for enfriando in ("recién usada", "enfriando", "casi lista"):
+            self.assertEqual(self.correr([enfriando, "lista", "lista"])[1:], ([], []))
+
+    def test_con_una_sola_lista_sabe_que_el_heroe_sigue_ahi(self):
+        for clave, dibujos in self.dibujos.items():
+            d = mirar(dibujar_tarjetas(fondo(1), dibujos[:2], ["enfriando", "lista"]), self.iconos)
+            if not d.segura:
+                self.assertIn(clave, d.a_medias, clave)
+
+    def test_heroe_desconocido_no_da_ninguno(self):
+        mal = []
+        for n, (clave, dibujos) in enumerate(self.dibujos.items()):
+            pantalla = dibujar_tarjetas(fondo(n % 12), dibujos[:3])
+            otros = Iconos({k: v for k, v in self.dibujos.items() if k != clave})
+            d = mirar(pantalla, otros)
+            if d.segura:
+                mal.append((clave[1], d.heroe, d.confianza))
+        self.assertEqual(mal, [])
+
+    def test_sin_hud_no_detecta(self):
+        lisa = Image.new("RGB", (1920, 1080), (24, 32, 48))
+        for pantalla in [lisa] + [fondo(n) for n in range(40)]:
+            d = mirar(pantalla, self.iconos)
+            self.assertFalse(d.segura, d)
+            self.assertEqual(d.a_medias, frozenset())
+
+    def test_capturas_completas_sin_hud(self):
+        if not SIN_HUD:
+            self.skipTest("sin capturas completas: se pasan a mano, no están en el repositorio")
+        peor = 0.0
+        for ruta in SIN_HUD:
+            d = mirar(Image.open(ruta).convert("RGB").resize((1920, 1080)), self.iconos)
+            self.assertFalse(d.segura, (ruta, d))
+            peor = max(peor, d.confianza)
+        print(f"  {len(SIN_HUD)} imágenes sin HUD: puntaje más alto {peor:.3f}")
+
+    def test_sin_iconos_no_revienta(self):
+        self.assertFalse(mirar(fondo(1), Iconos({})).segura)
+
+
+ANA = Deteccion("ana", "apoyo", 0.95, 0.40)
+KIRIKO = Deteccion("kiriko", "apoyo", 0.95, 0.40)
+DVA = Deteccion("dva", "tanque", 0.95, 0.40)
+NADA = Deteccion(None, None, 0.40, 0.35)
+ANA_ENFRIANDO = Deteccion(None, None, 0.60, 0.40, frozenset({("apoyo", "ana")}))
+APOYO, TANQUE = ("apoyo", "ana"), ("tanque", "dva")
+
+
+class RolFijado(unittest.TestCase):
+    def setUp(self):
+        self.e = Estabilizador()
+
+    def ver(self, deteccion, veces=1, segundos=1.0):
+        for _ in range(veces):
+            self.e.alimentar(deteccion, segundos)
+        return self.e.actual
+
+    def test_exige_dos_lecturas_seguidas(self):
+        self.assertEqual([self.ver(d) for d in (ANA, NADA, ANA, ANA)],
+                         [None, None, None, APOYO])
+
+    def test_cambio_de_heroe_en_el_mismo_rol(self):
+        self.ver(ANA, 2)
+        self.assertEqual(self.ver(KIRIKO, 2), ("apoyo", "kiriko"))
+
+    def test_repeticion_y_espectar_no_cambian_el_rol(self):
+        self.ver(ANA, 2)
+        self.assertEqual(self.ver(DVA, 40), APOYO)
+        self.assertEqual(self.ver(ANA, 2), APOYO)
+
+    def test_enfriamientos_largos_y_muerte_no_cambian_el_rol(self):
+        # 25 s sin dos habilidades legibles y encima la repetición de muerte.
+        self.ver(ANA, 2)
+        self.ver(NADA, 25)
+        self.assertEqual(self.ver(DVA, 12), APOYO)
+
+    def test_muertes_seguidas_no_se_suman(self):
+        self.ver(ANA, 2)
+        for _ in range(10):
+            self.ver(DVA, 12)
+            self.assertEqual(self.ver(ANA), APOYO)
+
+    def test_muertes_separadas_por_enfriamiento_tampoco(self):
+        self.ver(ANA, 2)
+        for _ in range(10):
+            self.ver(DVA, 12)
+            self.assertEqual(self.ver(ANA_ENFRIANDO), APOYO)
+
+    def test_cola_abierta_cambia_a_los_45_segundos(self):
+        self.ver(ANA, 2)
+        self.assertEqual(self.ver(DVA, 44), APOYO)
+        self.assertEqual(self.ver(DVA), TANQUE)
+
+    def test_cola_abierta_cambia_aunque_haya_dudas_cortas(self):
+        self.ver(ANA, 2)
+        for _ in range(9):  # 45 s seguros, con 3 s de duda entre medio
+            self.ver(DVA, 5)
+            self.ver(NADA, 3)
+        self.assertEqual(self.ver(DVA), TANQUE)
+
+    def test_salir_de_la_partida_suelta_el_rol(self):
+        self.ver(ANA, 2)
+        self.ver(NADA, 29, 2.0)
+        self.assertEqual(self.e.actual, APOYO)
+        self.ver(NADA, 1, 2.0)
+        self.assertIsNone(self.e.actual)
+        self.assertEqual(self.ver(DVA, 2), TANQUE)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    argumentos = sys.argv[1:]
+    if argumentos:
+        CARPETA, SIN_HUD = Path(argumentos[0]), argumentos[1:]
+    unittest.main(argv=sys.argv[:1], verbosity=2)

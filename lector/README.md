@@ -22,10 +22,11 @@ Con el lector, la insignia cambia sola mientras juegas.
    menú Inicio (**Athena Lector**) y funciona solo. Solo mira tu
    pantalla cuando Overwatch está en primer plano; sin el juego al
    frente no captura nada.
-6. Al abrirse por primera vez descarga los retratos de los héroes
-   desde internet, una sola vez (necesita internet para eso). No van
-   dentro del instalador. Después los revisa solo una vez por semana,
-   así un héroe nuevo aparece sin reinstalar.
+6. Al abrirse por primera vez descarga los íconos de las habilidades
+   desde internet (demora cerca de un minuto). No van dentro del
+   instalador. Después revisa solo, una vez al día, si hay héroes
+   nuevos, y una vez por semana si cambió alguna habilidad. Sin
+   internet sigue funcionando con lo que ya descargó.
 
 ## Usarlo
 
@@ -39,15 +40,32 @@ Con el lector, la insignia cambia sola mientras juegas.
 
 ## Qué mira y qué envía
 
-- Mira solo la esquina del retrato de tu héroe en tu pantalla, cada 1 o
-  2 segundos, en tu propio PC. Da lo mismo en qué monitor juegues.
-- Reconoce el héroe comparándolo con los retratos oficiales y le avisa
-  a Athena solo **héroe y rol**.
+- Mira solo la franja de tus habilidades en tu pantalla (abajo a la
+  derecha, cerca del 3 % de la pantalla), cada 1 o 2 segundos, en tu
+  propio PC. Da lo mismo en qué monitor juegues.
+- Reconoce el héroe comparándola con los íconos oficiales y le avisa a
+  Athena solo **héroe y rol**. La apariencia que uses no influye.
 - Ninguna captura sale de tu computador: se procesa ahí y se descarta.
 - No toca el juego: ni memoria, ni teclas, ni clics.
 - Si no hay señal (lector cerrado, menús), el overlay se queda en el
   último rol detectado. El rol fijo de `/overlay rol` manda sobre el lector
   hasta que vuelvas a elegir **Automático con el lector**.
+
+## Qué no reconoce (y qué hace en esos casos)
+
+Ante la duda no cambia nada: tu insignia se queda en el último rol.
+
+- **Menos de dos habilidades listas**: no decide héroe nuevo. Si ya te
+  había reconocido, mantiene tu rol. Una habilidad enfriando, bloqueada
+  o que estás manteniendo apretada (tarjeta rosada) puede no contar.
+- **D.Va sin meka**: no se ven sus habilidades, así que mantiene Tanque.
+- **Echo duplicando**: ve las habilidades del héroe copiado, pero la
+  copia dura 15 segundos y otro rol necesita 45, así que mantiene Daño.
+- **Repetición de muerte y espectar**: tampoco llegan a los 45 segundos
+  seguidos. Si espectas más que eso a alguien de otro rol, sí cambia: es
+  igual a cambiar de rol en cola abierta y no hay cómo distinguirlo.
+- **Pantallas que no son 16:9** (ultrapanorámicas) y **el tamaño del HUD
+  cambiado en el juego**: sin probar.
 
 ## Apagar o desinstalar
 
@@ -62,24 +80,35 @@ Con el lector, la insignia cambia sola mientras juegas.
 - `lector.py` — ventana, bandeja, vinculación por código y avisos.
 - `windows.py` — todo lo que se le pide a Windows: si Overwatch está en
   primer plano, copiar el pedacito de pantalla y una sola copia abierta.
-- `detector.py` — reconocimiento del retrato y búsqueda automática de
-  la zona según resolución.
-- `descargar_plantillas.py` — baja los retratos de héroes de OverFast
-  solo para probar el detector en local o en CI. No se empaquetan en
-  el instalador: el lector los descarga en su primer arranque a
-  `%APPDATA%\AthenaLector\plantillas` y los actualiza solo una vez por
-  semana, así un héroe nuevo aparece sin reinstalar.
+- `detector.py` — reconocimiento del héroe por sus habilidades y rol
+  fijado dentro de la partida.
+- `iconos.py` — descarga y actualización de los íconos de OverFast
+  (`/heroes` y `/heroes/{héroe}`) en `%APPDATA%\AthenaLector\iconos`.
+  No se empaquetan en el instalador.
+- `descargar_plantillas.py` — lo mismo desde la consola, para probar el
+  detector en local o en CI.
 - `version_info.txt` — datos de versión del `.exe` para PyInstaller.
-- `prueba_detector.py` — autoprueba con los retratos reales.
+- `prueba_detector.py` — autoprueba con los íconos oficiales, las
+  capturas reales de `capturas_prueba/` y tarjetas simuladas
+  (`hud_de_prueba.py`) de todos los héroes.
 - `prueba_lector.py` — autoprueba de la lógica (avisos, vinculación,
-  retratos dañados, monitores), sin juego, internet ni Windows.
+  descargas dañadas, monitores), sin juego, internet ni Windows.
 - `instalador.nsi` — instalador NSIS por usuario. El `.exe` se compila
   con PyInstaller (`--version-file version_info.txt`, sin `--add-data`
-  de plantillas: los retratos no van en el paquete) y Athena sirve la
+  de íconos: no van en el paquete) y Athena sirve la
   descarga en `/lector/descargar`.
   El workflow de GitHub Actions para automatizar la compilación quedó
   preparado pero no subido: la integración de GitHub no tiene permiso
   de workflows, así que hay que agregarlo una vez desde la web.
+
+### Agregar una captura real
+
+Recorta de una captura completa solo la franja que mira el lector y
+guárdala como `capturas_prueba/<rol>__<heroe>__<caso>.png`; la autoprueba
+la toma sola. Nunca subas la captura completa: muestra nombres de otras
+personas.
+
+    python -c "from PIL import Image; from detector import caja_habilidades; i = Image.open('captura.png').convert('RGB'); i.crop(caja_habilidades(*i.size)).save('capturas_prueba/dano__vendetta__listas.png')"
 
 ### Probar a mano en Windows antes de publicar
 
@@ -87,7 +116,8 @@ Con el lector, la insignia cambia sola mientras juegas.
    **Salir**. **Mostrar** trae la ventana al frente.
 2. **Salir**: en el Administrador de tareas no queda `Athena-Lector.exe`,
    y abrirlo de nuevo desde el menú Inicio funciona.
-3. Con Overwatch: reconoce el héroe en 2 a 4 segundos. Repetir con dos
+3. Con Overwatch: reconoce el héroe en 2 a 4 segundos con dos
+   habilidades listas. Repetir con dos
    monitores, con el juego en el segundo, y con la escala de Windows en
    125 % o más.
 4. Instalar encima de una 1.2.1 y reiniciar: ya no parte solo, y la
