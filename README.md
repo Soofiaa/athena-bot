@@ -33,8 +33,9 @@ servidor, en su idioma:
 Con `/configurar` cada servidor elige canal de avisos, rol opcional a
 mencionar (nunca `@everyone`) y qué categorías recibir.
 
-## Comandos (18)
+## Comandos (19)
 
+- `/ayuda`: qué hace Athena y cómo partir.
 - `/parche`: última nota de parche oficial, en el idioma del servidor.
 - `/cambios`: qué cambió de un héroe en el parche más reciente que lo menciona.
 - `/tienda`: tienda actual con imágenes.
