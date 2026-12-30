@@ -1,0 +1,44 @@
+name: Pruebas del lector
+
+# Corre las autopruebas de Athena Lector en Windows y Linux cuando cambia
+# algo del lector. No compila, no publica ni despliega nada.
+on:
+  push:
+    paths: ["lector/**", ".github/workflows/pruebas-lector.yml"]
+  pull_request:
+    paths: ["lector/**", ".github/workflows/pruebas-lector.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: lector
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12" # la misma con que se compila el instalador
+      - run: pip install -r requirements.txt
+      - name: Probar la lógica del lector
+        run: python prueba_lector.py
+      # Los íconos no están en el repositorio. Se guardan entre corridas
+      # para no pedirle todo a OverFast cada vez; el lector mismo decide
+      # qué falta o qué hay que revisar.
+      - uses: actions/cache@v4
+        with:
+          path: lector/iconos
+          key: iconos-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: iconos-${{ runner.os }}-
+      - name: Bajar los íconos de habilidades
+        run: python descargar_plantillas.py iconos
+      - name: Probar el detector
+        run: python prueba_detector.py iconos

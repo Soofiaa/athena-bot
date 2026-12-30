@@ -1,6 +1,6 @@
 """Autoprueba de la lógica del lector, sin ventana, sin juego y sin internet.
 
-Usa retratos inventados y una pantalla de mentira, así que corre igual en
+Usa íconos inventados y una pantalla de mentira, así que corre igual en
 Windows, Linux o CI. Lo que depende de Windows (bandeja, captura real) se
 prueba a mano: la lista está en README.md.
 Uso: python prueba_lector.py
@@ -17,25 +17,29 @@ from pathlib import Path
 from unittest import mock
 
 import detector  # antes que numpy: fija sus hilos
+import iconos
 import lector
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image
+
+from hud_de_prueba import dibujar_tarjetas
 
 
-def retrato(numero: int) -> Image.Image:
+def icono(numero: int) -> Image.Image:
+    """Dibujo inventado, blanco con transparencia como los oficiales."""
     azar = np.random.default_rng(numero)
-    colores = (azar.random((9, 9, 3)) * 255).astype("uint8")
-    imagen = Image.fromarray(colores).resize((128, 128), Image.Resampling.BICUBIC).convert("RGBA")
-    forma = Image.new("L", imagen.size, 0)
-    dibujo = ImageDraw.Draw(forma)
-    dibujo.ellipse((30, 15, 98, 85), fill=255)
-    dibujo.rectangle((10, 82, 118, 128), fill=255)
-    imagen.putalpha(forma)
+    forma = Image.fromarray((azar.random((6, 6)) > 0.5).astype("uint8") * 255)
+    forma = forma.resize((112, 112), Image.Resampling.NEAREST)
+    alfa = Image.new("L", (128, 128), 0)
+    alfa.paste(forma, (8, 8))
+    imagen = Image.new("RGBA", alfa.size, "white")
+    imagen.putalpha(alfa)
     return imagen
 
 
-RETRATOS = {(("tanque", "dano", "apoyo")[i % 3], f"heroe-{i}"): retrato(i) for i in range(45)}
-PLANTILLAS = detector.Plantillas(RETRATOS)
+HEROES = {(("tanque", "dano", "apoyo")[i % 3], f"heroe-{i}"):
+          [icono(i * 10 + n) for n in range(3)] for i in range(45)}
+ICONOS = detector.Iconos(HEROES)
 
 
 def png(imagen: Image.Image) -> bytes:
@@ -44,13 +48,11 @@ def png(imagen: Image.Image) -> bytes:
     return archivo.getvalue()
 
 
-def pantalla(ancho: int, alto: int, clave=None) -> Image.Image:
+def pantalla(ancho: int, alto: int, clave=None, estados=None) -> Image.Image:
     colores = np.random.default_rng(3).integers(50, 110, (alto // 20, ancho // 20, 3), dtype="uint8")
     imagen = Image.fromarray(colores).resize((ancho, alto), Image.Resampling.BICUBIC)
     if clave:
-        lado = int(alto * 0.125)
-        chico = RETRATOS[clave].resize((lado, lado))
-        imagen.paste(chico, (int(ancho * 0.015), alto - lado - int(alto * 0.01)), chico)
+        imagen = dibujar_tarjetas(imagen, [i.getchannel("A") for i in HEROES[clave]], estados)
     return imagen
 
 
@@ -100,10 +102,9 @@ class ConLector(unittest.TestCase):
         adorno.after = lambda ms, funcion=None, *args: funcion(*args) if ms == 0 else None
         self.x.__dict__.update(
             datos=Path(carpeta.name), config={"clave": "clave-1"}, t=lector.TEXTOS["es"],
-            plantillas=PLANTILLAS, estabilizador=detector.Estabilizador(), pausado=False,
-            ultimo_aviso=None, proximo_envio=0.0, enviando=False, sin_detectar=0,
-            rechazos_seguidos=0, tamano_juego=None, ultima_busqueda=float("-inf"),
-            espera_busqueda=5.0, intervalo=1.0, _vinculacion=0, icono=None, codigo=None,
+            iconos=ICONOS, estabilizador=detector.Estabilizador(), pausado=False,
+            ultimo_aviso=None, proximo_envio=0.0, enviando=False,
+            rechazos_seguidos=0, intervalo=1.0, _vinculacion=0, icono=None, codigo=None,
             ventana=adorno, estado=adorno, detalle=adorno, etiqueta_codigo=adorno,
             pildora=adorno, boton_esconder=adorno, boton_copiar=adorno, boton_pausa=adorno,
             boton_desvincular=adorno, boton_salir=adorno)
@@ -126,50 +127,92 @@ class ConLector(unittest.TestCase):
 
 
 class Deteccion(ConLector):
-    def test_captura_solo_el_retrato_y_avisa_heroe_y_rol(self):
+    def test_captura_solo_las_habilidades_y_avisa_heroe_y_rol(self):
         self.jugar(300)
         ruta, cuerpo = self.envios[0]
         self.assertEqual(ruta, "/lector/clave-1")
         self.assertEqual(cuerpo, {"hero": "heroe-5", "role": "support"})
-        total = 1920 * 1080
-        self.assertLess(max(self.capturas), total * 0.05)  # la búsqueda, una vez
-        self.assertLess(sorted(self.capturas)[-2], total * 0.02)  # lo de siempre
+        # Nunca la pantalla completa, ni siquiera al empezar a buscar.
+        self.assertLess(max(self.capturas), 1920 * 1080 * 0.04)
         self.assertLessEqual(len(self.envios), 2)
+
+    def test_reconoce_en_pocos_segundos(self):
+        self.jugar(3)
+        self.assertEqual(self.envios[0][1]["hero"], "heroe-5")
+
+    def test_con_el_rol_fijado_mira_cada_2_segundos(self):
+        self.jugar(10)
+        self.capturas.clear()
+        self.jugar(60)
+        self.assertLessEqual(len(self.capturas), 31)
+
+    def test_sin_hud_no_avisa_nada_y_mira_menos(self):
+        self.pantalla = pantalla(1920, 1080)
+        self.jugar(10)
+        self.capturas.clear()
+        self.jugar(60)
+        self.assertEqual(self.envios, [])
+        self.assertLessEqual(len(self.capturas), 31)
 
     def test_segundo_monitor_a_la_izquierda(self):
         self.origen = (-1920, 0)
         self.jugar(20)
         self.assertEqual(self.envios[0][1]["hero"], "heroe-5")
 
-    def test_cambio_de_resolucion_busca_de_nuevo_al_tiro(self):
+    def test_segundo_monitor_a_la_derecha_con_otra_resolucion(self):
+        self.origen = (1920, -180)
+        self.pantalla = pantalla(2560, 1440, ("dano", "heroe-4"))
         self.jugar(20)
-        self.pantalla = pantalla(2560, 1440)  # menú: la espera crece a 30 s
-        self.jugar(120)
-        self.pantalla = pantalla(1280, 720, ("tanque", "heroe-3"))
-        self.jugar(8)
-        self.assertEqual(self.envios[-1][1]["hero"], "heroe-3")
+        self.assertEqual(self.envios[0][1]["hero"], "heroe-4")
 
-    def test_zona_danada_en_la_config_se_ignora(self):
-        for mala in ([1], None, ["a"] * 4, [0, 0, 9e9, 9e9]):
-            self.x.config["zonas"] = {"1920x1080": mala}
-            self.assertIsNone(self.x._zona(1920, 1080))
-        self.x.config["zonas"] = "basura"
+    def test_cambio_de_resolucion_sin_calibrar_nada(self):
         self.jugar(20)
-        self.assertEqual(self.envios[0][1]["hero"], "heroe-5")
+        self.pantalla = pantalla(1280, 720, ("apoyo", "heroe-8"))
+        self.jugar(8)
+        self.assertEqual(self.envios[-1][1]["hero"], "heroe-8")
+
+    def test_una_habilidad_enfriando_no_suelta_el_rol(self):
+        self.jugar(10)
+        self.pantalla = pantalla(1920, 1080, ("apoyo", "heroe-5"),
+                                 ["lista", "enfriando", "enfriando"])
+        self.jugar(300)  # aquí no alcanza para decidir, pero sigue siendo el mismo
+        self.assertEqual(self.x.estabilizador.actual, ("apoyo", "heroe-5"))
+
+    def test_echo_duplicando_no_cambia_el_rol(self):
+        # La copia dura 15 s y muestra las habilidades del héroe copiado.
+        self.pantalla = pantalla(1920, 1080, ("dano", "heroe-4"))
+        self.jugar(10)
+        for copiado in (("tanque", "heroe-3"), ("apoyo", "heroe-5")):
+            self.pantalla = pantalla(1920, 1080, copiado)
+            self.jugar(15)
+            self.assertEqual(self.x.estabilizador.actual, ("dano", "heroe-4"))
+            self.pantalla = pantalla(1920, 1080, ("dano", "heroe-4"))
+            self.jugar(5)
+        self.assertEqual({cuerpo["role"] for _, cuerpo in self.envios}, {"damage"})
+
+    def test_dva_sin_meka_mantiene_tanque(self):
+        # Sin meka no hay tarjetas; al rato muere y ve la repetición.
+        self.pantalla = pantalla(1920, 1080, ("tanque", "heroe-3"))
+        self.jugar(10)
+        self.pantalla = pantalla(1920, 1080)
+        self.jugar(50)
+        self.pantalla = pantalla(1920, 1080, ("dano", "heroe-4"))
+        self.jugar(12)
+        self.assertEqual(self.x.estabilizador.actual, ("tanque", "heroe-3"))
+        self.assertEqual({cuerpo["role"] for _, cuerpo in self.envios}, {"tank"})
+
+    def test_cola_abierta_cambia_cerca_de_los_45_segundos(self):
+        self.jugar(10)
+        self.pantalla = pantalla(1920, 1080, ("tanque", "heroe-3"))
+        self.jugar(40)
+        self.assertEqual(self.envios[-1][1]["role"], "support")
+        self.jugar(10)
+        self.assertEqual(self.envios[-1][1]["role"], "tank")
 
     def test_sin_overwatch_no_captura(self):
         with mock.patch.object(lector.windows, "area_de_overwatch", lambda: None):
             self.x._ciclo()
         self.assertEqual(self.capturas, [])
-
-    def test_buscar_en_la_esquina_cubre_todas_las_zonas(self):
-        for ancho, alto in ((1920, 1080), (3840, 2160), (3440, 1440), (1280, 720)):
-            x0, y0, x1, y1 = detector.caja_esquina(ancho, alto)
-            for zona in detector.zonas_candidatas():
-                for a, b, c, d in detector._zonas_refinadas(zona):
-                    if b <= 0.895 and a <= 0.036:
-                        self.assertGreaterEqual(b * alto, y0)
-                        self.assertLessEqual(c * ancho, x1)
 
 
 class Avisos(ConLector):
@@ -250,70 +293,163 @@ class Bandeja(ConLector):
         self.x.ventana.withdraw.assert_called_once()
 
 
-class Retratos(unittest.TestCase):
+class DescargaDeIconos(unittest.TestCase):
     def setUp(self):
         carpeta = tempfile.TemporaryDirectory()
         self.addCleanup(carpeta.cleanup)
-        self.destino = Path(carpeta.name) / "plantillas"
-        self.heroes = [{"key": f"heroe-{i}", "role": "tank", "portrait": f"https://x/{i}.png"}
-                       for i in range(45)]
-        self.malas = {}
-        self.pedidas = []
-        parche = mock.patch.object(lector.urllib.request, "urlopen", self.abrir)
-        parche.start()
-        self.addCleanup(parche.stop)
+        self.datos = Path(carpeta.name)
+        self.destino = self.datos / "iconos"
+        self.heroes = {f"heroe-{i}": {"role": "tank", "abilities": [
+            {"name": f"h{n}", "icon": f"https://x/{i}-{n}.png"} for n in range(3)]}
+            for i in range(45)}
+        self.malas, self.pedidas, self.sin_red = {}, [], False
+        for objeto, nombre, valor in (
+                (iconos.urllib.request, "urlopen", self.abrir),
+                (iconos.time, "sleep", lambda s: None)):
+            parche = mock.patch.object(objeto, nombre, valor)
+            parche.start()
+            self.addCleanup(parche.stop)
 
     def abrir(self, peticion, timeout=None):
         url = getattr(peticion, "full_url", peticion)
-        if "/heroes" in url:
-            return io.BytesIO(json.dumps(self.heroes).encode())
         self.pedidas.append(url)
-        return io.BytesIO(self.malas.get(url, png(retrato(1))))
+        if self.sin_red:
+            raise OSError("sin internet")
+        malo = self.malas.get(url)
+        if isinstance(malo, Exception):
+            raise malo
+        if malo is not None:
+            return io.BytesIO(malo)
+        if url.endswith("/heroes"):
+            return io.BytesIO(json.dumps(
+                [{"key": k, "role": h["role"]} for k, h in self.heroes.items()]).encode())
+        if "/heroes/" in url:
+            return io.BytesIO(json.dumps(self.heroes[url.rsplit("/", 1)[1]]).encode())
+        return io.BytesIO(png(icono(sum(map(ord, url)))))
 
-    def nombres(self):
-        return {archivo.name for archivo in self.destino.glob("*.png")}
+    def bajar(self):
+        self.pedidas.clear()
+        return iconos.actualizar_iconos(self.destino, "1.4.0")
+
+    def vencer(self, dias=8):
+        for marca in (".actualizado", ".revisado"):
+            archivo = self.destino / marca
+            if archivo.exists():
+                viejo = archivo.stat().st_mtime - dias * 86400
+                iconos.os.utime(archivo, (viejo, viejo))
+
+    def cargados(self):
+        return {heroe: rol for rol, heroe in detector.cargar_iconos(self.destino).heroes}
+
+    def test_primera_descarga(self):
+        self.assertTrue(self.bajar())
+        self.assertEqual(len(self.cargados()), 45)
+        self.assertEqual(len(list(self.destino.glob("*.png"))), 135)
+
+    def test_recien_revisado_no_usa_internet(self):
+        self.bajar()
+        self.assertTrue(self.bajar())
+        self.assertEqual(self.pedidas, [])
+
+    def test_sin_internet_sigue_con_lo_descargado(self):
+        self.bajar()
+        self.vencer()
+        self.sin_red = True
+        self.assertTrue(self.bajar())
+        self.assertEqual(len(self.cargados()), 45)
+
+    def test_sin_internet_la_primera_vez_avisa_que_no_puede(self):
+        self.sin_red = True
+        self.assertFalse(self.bajar())
+
+    def test_heroe_nuevo_llega_al_dia_siguiente_y_solo_se_baja_ese(self):
+        self.bajar()
+        self.vencer(dias=2)
+        self.heroes["nuevo"] = {"role": "support", "abilities": [
+            {"name": str(n), "icon": f"https://x/nuevo-{n}.png"} for n in range(2)]}
+        self.bajar()
+        self.assertEqual(self.cargados()["nuevo"], "apoyo")
+        self.assertEqual(len(self.pedidas), 1 + 1 + 2)  # lista, ficha y dos íconos
+
+    def test_cambio_de_rol_llega_al_dia_siguiente(self):
+        self.bajar()
+        self.vencer(dias=2)
+        self.heroes["heroe-0"]["role"] = "support"
+        self.bajar()
+        self.assertEqual(self.cargados()["heroe-0"], "apoyo")
+
+    def test_icono_redisenado_llega_con_la_revision_semanal(self):
+        self.bajar()
+        self.vencer()
+        self.heroes["heroe-0"]["abilities"][0]["icon"] = "https://x/redisenado.png"
+        self.bajar()
+        nombres = {archivo.name for archivo in self.destino.glob("*.png")}
+        self.assertIn("redisenado.png", nombres)
+        self.assertNotIn("0-0.png", nombres)  # el que ya nadie usa se borra
 
     def test_descarga_a_medias_no_se_guarda_y_se_reintenta(self):
-        self.malas = {"https://x/7.png": png(retrato(1))[:300],
-                      "https://x/8.png": b"<html>error</html>"}
-        self.assertTrue(lector.actualizar_plantillas(self.destino))
-        self.assertEqual(len(self.nombres()), 43)
-        self.assertFalse((self.destino / ".actualizado").exists())
-        self.malas, self.pedidas = {}, []
-        lector.actualizar_plantillas(self.destino)
-        self.assertEqual(self.pedidas, ["https://x/7.png", "https://x/8.png"])
+        self.malas = {"https://x/7-0.png": png(icono(1))[:200],
+                      "https://x/8-0.png": b"<html>error</html>"}
+        self.assertTrue(self.bajar())
+        self.assertFalse((self.destino / "7-0.png").exists())
+        self.assertNotIn("heroe-7", self.cargados())  # a medias no participa
+        self.malas = {}
+        self.bajar()
+        self.assertEqual(len(self.cargados()), 45)
+        self.assertEqual({u.split("-")[0] for u in self.pedidas if u.endswith("png")},
+                         {"https://x/7", "https://x/8"})  # solo los que faltaban
+
+    def test_si_falla_la_ficha_de_un_heroe_se_conserva_la_anterior(self):
+        self.bajar()
+        self.vencer()
+        self.malas = {f"{iconos.OVERFAST}/heroes/heroe-3": OSError("429")}
+        self.bajar()
+        self.assertEqual(len(self.cargados()), 45)
+
+    def test_lista_recortada_no_borra_lo_que_ya_funciona(self):
+        self.bajar()
+        self.vencer()
+        self.heroes = dict(list(self.heroes.items())[:5])
+        self.assertTrue(self.bajar())
+        self.assertEqual(len(self.cargados()), 45)
 
     def test_no_sale_de_la_carpeta_ni_lee_archivos_del_pc(self):
-        self.heroes += [{"key": "../../fuera", "role": "tank", "portrait": "https://x/f.png"},
-                        {"key": "local", "role": "tank", "portrait": "file:///etc/passwd"}]
-        lector.actualizar_plantillas(self.destino)
-        self.assertEqual(len(self.nombres()), 45)
-        self.assertEqual(len(self.pedidas), 45)
+        self.heroes["../../fuera"] = {"role": "tank", "abilities": []}
+        self.heroes["local"] = {"role": "tank", "abilities": [
+            {"name": "a", "icon": "file:///etc/passwd"},
+            {"name": "b", "icon": "https://x/../../../fuera.png"},
+            {"name": "c", "icon": "https://x/..%2f..%2ffuera.png"}]}
+        self.bajar()
+        self.assertFalse(any("passwd" in u or "fuera" in u for u in self.pedidas))
+        self.assertEqual({p.name for p in self.datos.iterdir()}, {"iconos"})
 
-    def test_heroe_renombrado_no_deja_un_duplicado(self):
-        lector.actualizar_plantillas(self.destino)
-        (self.destino / ".actualizado").unlink()
-        self.heroes[0]["key"] = "nombre-nuevo"
-        lector.actualizar_plantillas(self.destino)
-        self.assertIn("tanque__nombre-nuevo.png", self.nombres())
-        self.assertNotIn("tanque__heroe-0.png", self.nombres())
-
-    def test_primer_arranque_sin_retratos(self):
+    def test_primer_arranque_sin_iconos(self):
         x = lector.Lector.__new__(lector.Lector)
-        x.datos = self.destino.parent
-        x._cargar_plantillas()
-        self.assertIsNone(x.plantillas)
+        x.datos = self.datos
+        x._cargar_iconos()
+        self.assertIsNone(x.iconos)
 
-    def test_un_retrato_danado_en_disco_no_apaga_el_lector(self):
-        lector.actualizar_plantillas(self.destino)
-        (self.destino / "tanque__heroe-3.png").write_bytes(b"a medias")
+    def test_un_icono_danado_en_disco_no_apaga_el_lector(self):
+        self.bajar()
+        (self.destino / "3-0.png").write_bytes(b"a medias")
         x = lector.Lector.__new__(lector.Lector)
-        x.datos = self.destino.parent
-        x._cargar_plantillas()
-        self.assertEqual(len(x.plantillas), 88)
-        self.assertFalse((self.destino / ".actualizado").exists())
-        lector.actualizar_plantillas(self.destino)
-        self.assertEqual(len(self.nombres()), 45)
+        x.datos = self.datos
+        x._cargar_iconos()
+        self.assertEqual(len(x.iconos), 44)
+        self.bajar()
+        self.assertEqual(len(self.cargados()), 45)
+
+    def test_al_actualizar_se_borran_los_retratos_de_versiones_anteriores(self):
+        viejos = self.datos / "plantillas"
+        viejos.mkdir()
+        (viejos / "apoyo__ana.png").write_bytes(b"x")
+        (viejos / ".actualizado").write_text("1")
+        (viejos / "algo-mio.txt").write_text("no es del lector")
+        x = lector.Lector.__new__(lector.Lector)
+        x.datos, x.config = self.datos, {"clave": "c", "zonas": {"1920x1080": [0, 0, 1, 1]}}
+        x._limpiar_version_anterior()
+        self.assertEqual([p.name for p in viejos.iterdir()], ["algo-mio.txt"])
+        self.assertEqual(json.loads((self.datos / "config.json").read_text()), {"clave": "c"})
 
 
 if __name__ == "__main__":

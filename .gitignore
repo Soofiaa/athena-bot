@@ -1,3 +1,6 @@
 node_modules/
 .env
 data/
+__pycache__/
+lector/iconos/
+lector/plantillas/

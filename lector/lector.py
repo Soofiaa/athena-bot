@@ -1,7 +1,7 @@
 """Athena Lector: pone la insignia de tu rol en vivo, automático.
 
 Programa opcional para personas con el overlay de Athena autorizado.
-Mira solo la esquina del retrato de tu héroe en tu pantalla, reconoce
+Mira solo la franja de tus habilidades (abajo a la derecha), reconoce
 qué héroe juegas y le avisa a Athena solo héroe y rol. Ninguna captura
 sale de tu computador: se procesa aquí y se descarta. No toca el juego
 (ni memoria, ni teclas, ni clics).
@@ -19,7 +19,6 @@ import io
 import json
 import locale
 import os
-import re
 import threading
 import time
 import urllib.request
@@ -28,12 +27,12 @@ from pathlib import Path
 from PIL import Image
 
 import windows
-from detector import (Deteccion, Estabilizador, buscar_zona_en_esquina, caja_esquina,
-                      cargar_plantillas, detectar_recorte)
+from detector import Estabilizador, caja_habilidades, cargar_iconos, detectar
+from iconos import MINIMO, actualizar_iconos, leer_heroes
 
 SERVIDOR = "https://hpprodesk.tail0d9c6c.ts.net"
 ROLES_ATHENA = {"tanque": "tank", "dano": "damage", "apoyo": "support"}
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 
 # Athena guarda el último rol sin vencimiento, así que basta avisar los
 # cambios. El aviso repetido solo sirve para enterarse de que el acceso
@@ -137,10 +136,10 @@ TEXTOS = {
         "roles": {"tanque": "Tanque", "dano": "Daño", "apoyo": "Apoyo"},
         "buscando": "Buscando tu héroe en pantalla…",
         "buscando_detalle": "Entra a una partida o al campo de práctica: tu insignia sigue tu rol sola.",
-        "preparando": "Preparando… descargando retratos de héroes",
+        "preparando": "Preparando… descargando íconos de habilidades",
         "preparando_detalle": "Esto pasa una sola vez y necesita internet. Cuando termine, el lector queda listo y funciona solo.",
-        "preparando_progreso": "{bajados} de {total} retratos",
-        "sin_internet": "Sin internet para bajar los retratos. Reintentando solo…",
+        "preparando_progreso": "{bajados} de {total} héroes",
+        "sin_internet": "Sin internet para bajar los íconos. Reintentando solo…",
         "conectado": "Conectado a Athena. Tu insignia sigue tu rol en vivo, automático en cada partida.",
         "pausado": "En pausa. Tu overlay usa el rol de siempre.",
         "pausar": "Pausar",
@@ -151,9 +150,9 @@ TEXTOS = {
         "esconder": "Esconder",
         "conectado_pildora": "● Conectado",
         "cerrar_nota": "Puedes cerrar esta ventana con la X. El lector sigue trabajando desde su ícono junto al reloj (si no lo ves, está en la flechita ^). Clic derecho en ese ícono → Mostrar para verlo, o Salir para cerrarlo de verdad. No parte con Windows: ábrelo desde el menú Inicio cuando vayas a jugar.",
-        "pie": "Solo miro el retrato de tu héroe en tu PC. No mando capturas.",
+        "pie": "Solo miro los íconos de tus habilidades en tu PC. No mando capturas.",
         "revocado": "Tu acceso al overlay venció o fue apagado. Si renuevas, vincula de nuevo con el código nuevo.",
-        "privacidad": "Solo mira la esquina del retrato de tu héroe y avisa héroe y rol. No manda capturas, no graba tu pantalla, no lee tus archivos ni toca el juego. Código abierto en GitHub (Athena, carpeta lector).",
+        "privacidad": "Solo mira la franja de tus habilidades y avisa héroe y rol. No manda capturas, no graba tu pantalla, no lee tus archivos ni toca el juego. Código abierto en GitHub (Athena, carpeta lector).",
     },
     "en": {
         "titulo": "Athena · Live role reader",
@@ -171,10 +170,10 @@ TEXTOS = {
         "roles": {"tanque": "Tank", "dano": "Damage", "apoyo": "Support"},
         "buscando": "Looking for your hero on screen…",
         "buscando_detalle": "Join a match or the practice range: your badge follows your role by itself.",
-        "preparando": "Getting ready… downloading hero portraits",
+        "preparando": "Getting ready… downloading ability icons",
         "preparando_detalle": "This happens only once and needs internet. When it finishes, the reader is ready and works by itself.",
-        "preparando_progreso": "{bajados} of {total} portraits",
-        "sin_internet": "No internet to download the portraits. Retrying by itself…",
+        "preparando_progreso": "{bajados} of {total} heroes",
+        "sin_internet": "No internet to download the icons. Retrying by itself…",
         "conectado": "Connected to Athena. Your badge follows your role live, automatically in every match.",
         "pausado": "Paused. Your overlay uses the usual role.",
         "pausar": "Pause",
@@ -185,9 +184,9 @@ TEXTOS = {
         "esconder": "Hide",
         "conectado_pildora": "● Connected",
         "cerrar_nota": "You can close this window with the X. The reader keeps working from its icon next to the clock (if you do not see it, look under the ^ arrow). Right-click that icon → Show to see it, or Quit to really close it. It does not start with Windows: open it from the Start menu when you are going to play.",
-        "pie": "I only look at your hero portrait on your PC. I send no screenshots.",
+        "pie": "I only look at your ability icons on your PC. I send no screenshots.",
         "revocado": "Your overlay access expired or was turned off. If you renew, link again with the new code.",
-        "privacidad": "It only looks at your hero portrait corner and reports hero and role. No screenshots, no screen recording, no file reading, and it does not touch the game. Open code on GitHub (Athena, lector folder).",
+        "privacidad": "It only looks at your ability icon strip and reports hero and role. No screenshots, no screen recording, no file reading, and it does not touch the game. Open code on GitHub (Athena, lector folder).",
     },
 }
 
@@ -237,101 +236,6 @@ def pedir_json(ruta: str, cuerpo: dict | None = None) -> tuple[int, dict]:
         return error.code, {}
 
 
-def imagen_sana(datos: bytes) -> bool:
-    """¿Se puede abrir entera? Una página de error o una descarga cortada no."""
-    try:
-        with Image.open(io.BytesIO(datos)) as imagen:
-            imagen.load()
-        return True
-    except Exception:
-        return False
-
-
-def actualizar_plantillas(destino: Path, progreso=None) -> bool:
-    """Baja los retratos de héroes desde OverFast a la carpeta de datos.
-
-    Los retratos no van dentro del instalador: la primera vez se bajan
-    todos y después solo se revisa una vez por semana, así un héroe
-    nuevo aparece solo, sin reinstalar nada. Devuelve True si quedan
-    al menos 40 plantillas utilizables. `progreso(bajados, total)` es
-    un aviso opcional para mostrar el avance en pantalla.
-    """
-    def suficientes() -> bool:
-        try:
-            return sum(1 for png in destino.glob("*.png")
-                       if png.stat().st_size > 0) >= 40
-        except OSError:
-            return False
-
-    def avisar(bajados: int, total: int) -> None:
-        if progreso is not None:
-            try:
-                progreso(bajados, total)
-            except Exception:
-                pass  # mostrar el avance nunca debe botar la descarga
-
-    marca = destino / ".actualizado"
-    try:
-        if marca.exists() and time.time() - marca.stat().st_mtime < 7 * 24 * 3600 \
-                and suficientes():
-            return True
-        peticion = urllib.request.Request(
-            "https://overfast-api.tekrop.fr/heroes?locale=es-es",
-            headers={"User-Agent": f"AthenaLector/{VERSION}"},
-        )
-        with urllib.request.urlopen(peticion, timeout=20) as respuesta:
-            heroes = json.loads(respuesta.read())
-        roles = {"tank": "tanque", "damage": "dano", "support": "apoyo"}
-        destino.mkdir(parents=True, exist_ok=True)
-        retratos = []
-        for heroe in heroes:
-            rol = roles.get(heroe.get("role", ""))
-            clave, url = str(heroe.get("key")), str(heroe.get("portrait"))
-            # La lista viene de internet: el nombre no puede salirse de la
-            # carpeta ni la dirección apuntar a un archivo de este PC.
-            if rol and re.fullmatch(r"[a-z0-9-]{1,40}", clave) \
-                    and url.startswith("https://"):
-                retratos.append((destino / f"{rol}__{clave}.png", url))
-        if len(retratos) >= 40:
-            # Un héroe que cambió de nombre o de rol dejaría dos retratos
-            # iguales, y con empate no se reconoce a ninguno de los dos.
-            vigentes = {archivo.name for archivo, _ in retratos}
-            for viejo in destino.glob("*.png"):
-                if viejo.name not in vigentes:
-                    viejo.unlink()
-        bajados = sum(1 for archivo, _ in retratos
-                      if archivo.exists() and archivo.stat().st_size > 0)
-        avisar(bajados, len(retratos))
-        fallos = 0
-        for archivo, url in retratos:
-            if archivo.exists() and archivo.stat().st_size > 0:
-                continue
-            try:
-                with urllib.request.urlopen(url, timeout=20) as imagen:
-                    datos = imagen.read(5_000_000)
-                if not imagen_sana(datos):
-                    raise OSError("retrato dañado o a medias")
-                # Escribir aparte y renombrar: un corte a mitad de camino
-                # no deja un png a medias que cuente como bueno.
-                temporal = archivo.with_suffix(".png.tmp")
-                temporal.write_bytes(datos)
-                temporal.replace(archivo)
-            except Exception:
-                fallos += 1
-                continue
-            bajados += 1
-            avisar(bajados, len(retratos))
-        if not suficientes():
-            return False
-        if fallos == 0:
-            # La marca semanal solo avanza con la descarga completa; si
-            # faltó algún retrato, se reintenta en el próximo arranque.
-            marca.write_text(str(int(time.time())), encoding="utf-8")
-        return True
-    except Exception:
-        return suficientes()
-
-
 class Lector:
     def __init__(self, evento_mostrar=None) -> None:
         self._evento_mostrar = evento_mostrar
@@ -350,16 +254,12 @@ class Lector:
         self.ultimo_aviso: tuple[str, str] | None = None
         self.proximo_envio = 0.0
         self.enviando = False
-        self.sin_detectar = 0
         self.rechazos_seguidos = 0
-        self.tamano_juego: tuple[int, int] | None = None
-        self.ultima_busqueda = float("-inf")
-        self.espera_busqueda = 5.0  # backoff: 5, 10, 20, 30 s máx.
         self.intervalo = 1.0  # segundos entre lecturas, adaptativo
         self._vinculacion = 0  # número del intento de vinculación en curso
         self.icono = None
-        self.plantillas = None
-        self._cargar_plantillas()
+        self._limpiar_version_anterior()
+        self._cargar_iconos()
 
         # Maqueta «Cielo Athena»: fondo cielo claro degradado, texto azul
         # noche, acento celeste, logo real y píldora verde de conectado.
@@ -432,7 +332,7 @@ class Lector:
         self._refrescar_botones()
         self._iniciar_bandeja()
 
-        threading.Thread(target=self._actualizar_plantillas_en_fondo, daemon=True).start()
+        threading.Thread(target=self._actualizar_iconos_en_fondo, daemon=True).start()
         if self.config.get("clave"):
             self._mostrar_buscando()
         else:
@@ -449,7 +349,7 @@ class Lector:
         while windows.esperar_evento(self._evento_mostrar):
             self.ventana.after(0, self._mostrar)
 
-    # ---------- configuración y plantillas ----------
+    # ---------- configuración e íconos ----------
     def _cargar_config(self) -> dict:
         try:
             config = json.loads((self.datos / "config.json").read_text(encoding="utf-8"))
@@ -467,49 +367,64 @@ class Lector:
         except OSError:
             pass  # disco lleno o bloqueado: sigue funcionando en esta sesión
 
-    def _cargar_plantillas(self) -> None:
-        # Solo las descargadas en la carpeta de datos: el instalador no
-        # trae retratos. Sin 40 o más, el lector aún se está preparando.
-        danadas: list[Path] = []
-        plantillas = cargar_plantillas(self.datos / "plantillas", danadas)
-        for archivo in danadas:
+    def _limpiar_version_anterior(self) -> None:
+        # Hasta la 1.3 se comparaba el retrato: esos archivos y la zona
+        # calibrada ya no se usan. Solo se borra lo que creó el lector.
+        viejos = self.datos / "plantillas"
+        for archivo in [*viejos.glob("*.png"), viejos / ".actualizado"]:
             try:
-                # Sin él ni la marca semanal, se vuelve a bajar.
-                archivo.unlink()
-                (archivo.parent / ".actualizado").unlink(missing_ok=True)
+                archivo.unlink(missing_ok=True)
             except OSError:
                 pass
-        # Van dos variantes por héroe.
-        self.plantillas = plantillas if len(plantillas) >= 80 else None
+        try:
+            viejos.rmdir()
+        except OSError:
+            pass  # no existe o tiene algo ajeno
+        if self.config.pop("zonas", None) is not None:
+            self._guardar_config()
 
-    def _actualizar_plantillas_en_fondo(self) -> None:
-        destino = self.datos / "plantillas"
-        if self.plantillas:
-            # Ya hay retratos: la revisión semanal va en silencio.
-            antes = {png.name for png in destino.glob("*.png")}
-            actualizar_plantillas(destino)
-            if {png.name for png in destino.glob("*.png")} != antes:
-                self._cargar_plantillas()
-            return
+    def _cargar_iconos(self) -> None:
+        # Solo los descargados en la carpeta de datos: el instalador no
+        # trae íconos. Con muy pocos, el lector aún se está preparando.
+        carpeta = self.datos / "iconos"
+        danados: list[Path] = []
+        iconos = cargar_iconos(carpeta, danados)
+        for archivo in danados:
+            try:
+                # Sin él ni la marca diaria, se vuelve a bajar.
+                archivo.unlink(missing_ok=True)
+                (carpeta / ".revisado").unlink(missing_ok=True)
+            except OSError:
+                pass
+        self.iconos = iconos if len(iconos) >= MINIMO else None
+
+    def _actualizar_iconos_en_fondo(self) -> None:
+        carpeta = self.datos / "iconos"
+
+        def progreso(listos: int, total: int) -> None:
+            self.ventana.after(0, self._mostrar_preparando, listos, total)
+
         # Primer arranque (o descarga que quedó a medias): bajar todo,
         # reintentando solo con espera creciente hasta lograrlo.
         espera = 10.0
-        while not self.plantillas:
+        while not self.iconos:
             self.ventana.after(0, self._mostrar_preparando)
-
-            def progreso(bajados: int, total: int) -> None:
-                self.ventana.after(
-                    0, lambda: self._mostrar_preparando(bajados, total))
-
-            if actualizar_plantillas(destino, progreso):
-                self._cargar_plantillas()
-                if self.plantillas:
-                    self.ventana.after(0, self._plantillas_descargadas)
-                    return
-            self.ventana.after(
-                0, lambda: self._mostrar_preparando(sin_internet=True))
+            if actualizar_iconos(carpeta, VERSION, progreso):
+                self._cargar_iconos()
+            if self.iconos:
+                self.ventana.after(0, self._iconos_descargados)
+                break
+            self.ventana.after(0, self._mostrar_preparando, None, None, True)
             time.sleep(espera)
             espera = min(espera * 2, 60.0)
+        # Después, en silencio: un héroe nuevo llega solo, aunque el lector
+        # quede abierto por días. Solo usa internet si pasó un día.
+        while True:
+            antes = leer_heroes(carpeta), len(list(carpeta.glob("*.png")))
+            actualizar_iconos(carpeta, VERSION)
+            if (leer_heroes(carpeta), len(list(carpeta.glob("*.png")))) != antes:
+                self._cargar_iconos()
+            time.sleep(3600)
 
     def _mostrar_preparando(self, bajados: int | None = None,
                             total: int | None = None,
@@ -528,7 +443,7 @@ class Lector:
         self.detalle.config(text=detalle)
         self._refrescar_botones()
 
-    def _plantillas_descargadas(self) -> None:
+    def _iconos_descargados(self) -> None:
         if self.config.get("clave") and not self.pausado:
             self._mostrar_buscando()
 
@@ -551,7 +466,7 @@ class Lector:
         self.boton_pausa.config(text=self.t["reanudar"] if self.pausado else self.t["pausar"])
 
     def _mostrar_buscando(self) -> None:
-        if not self.plantillas:
+        if not self.iconos:
             self._mostrar_preparando()
             return
         self.etiqueta_codigo.config(text="")
@@ -703,35 +618,18 @@ class Lector:
         if self.icono:
             self.icono.update_menu()  # el idioma pudo cambiar
         self._mostrar_buscando()
-        if self.plantillas:
+        if self.iconos:
             self.detalle.config(text=self.t["conectado"])
 
     # ---------- detección y aviso ----------
-    def _zona(self, ancho: int, alto: int):
-        try:
-            x0, y0, x1, y1 = map(float, self.config["zonas"][f"{ancho}x{alto}"])
-        except (KeyError, TypeError, ValueError):
-            return None  # sin buscar aún, o la config está dañada
-        valida = -0.1 < x0 < x1 <= 1 and 0 <= y0 < y1 <= 1
-        return (x0, y0, x1, y1) if valida else None
-
-    def _guardar_zona(self, ancho: int, alto: int, zona) -> None:
-        if zona == self._zona(ancho, alto):
-            return
-        if not isinstance(self.config.get("zonas"), dict):
-            self.config["zonas"] = {}
-        self.config["zonas"][f"{ancho}x{alto}"] = list(zona)
-        self._guardar_config()
-
     def _ciclo(self) -> None:
         # Frecuencia adaptativa para no entorpecer el gameplay:
-        # en partida con el rol fijado se mira cada 2 s (el rol ya es
-        # correcto; un cambio de héroe del mismo rol se nota en ≤4 s),
-        # buscando o con candidata nueva cada 1 s, y sin Overwatch en
-        # primer plano no se captura nada y se revisa cada 3 s.
+        # se mira cada 2 s, y cada 1 s solo mientras se confirma un héroe
+        # recién visto. Sin Overwatch en primer plano no se captura nada
+        # y se revisa cada 3 s.
         espera_ms = 1000
         try:
-            if self.config.get("clave") and not self.pausado and self.plantillas:
+            if self.config.get("clave") and not self.pausado and self.iconos:
                 espera_ms = 3000
                 area = windows.area_de_overwatch()
                 if area:
@@ -744,55 +642,12 @@ class Lector:
         """Una lectura. Devuelve los segundos hasta la próxima.
 
         `area` es dónde está el juego: (x, y, ancho, alto) en pantalla."""
-        segundos = self.intervalo
         x, y, ancho, alto = area
-        if (ancho, alto) != self.tamano_juego:
-            # Otra resolución: no arrastrar la espera larga de la anterior.
-            self.tamano_juego = (ancho, alto)
-            self.ultima_busqueda = float("-inf")
-            self.espera_busqueda = 5.0
-        zona = self._zona(ancho, alto)
-        deteccion = None
-        if zona:
-            # Zona conocida: capturar SOLO ese pedacito (unos 84x98 px).
-            x0, y0 = int(zona[0] * ancho), int(zona[1] * alto)
-            recorte = windows.capturar(x + x0, y + y0, max(1, int(zona[2] * ancho) - x0),
-                                       max(1, int(zona[3] * alto) - y0))
-            deteccion = detectar_recorte(recorte, self.plantillas)
-        if deteccion is None or not deteccion.segura:
-            self.sin_detectar += 1
-            # Sin zona conocida o sin calce: buscarla sola, con backoff
-            # creciente para no gastar CPU en menús (5, 10, 20, 30 s).
-            if self.sin_detectar >= 3 and \
-                    time.monotonic() - self.ultima_busqueda >= self.espera_busqueda:
-                self.ultima_busqueda = time.monotonic()
-                self.espera_busqueda = min(self.espera_busqueda * 2, 30.0)
-                # Solo la esquina de abajo a la izquierda del juego.
-                x0, y0, x1, y1 = caja_esquina(ancho, alto)
-                esquina = windows.capturar(x + x0, y + y0, x1 - x0, y1 - y0)
-                encontrado = buscar_zona_en_esquina(esquina, (ancho, alto), self.plantillas)
-                if encontrado:
-                    zona, deteccion = encontrado
-                    self._guardar_zona(ancho, alto, zona)
-                    self.sin_detectar = 0
-                    self.espera_busqueda = 5.0
-                else:
-                    # Sin retrato seguro: contar el rato fuera de
-                    # partida para soltar el rol fijado (20 s reales).
-                    self.estabilizador.alimentar(
-                        Deteccion(None, None, 0.0, 0.0), segundos)
-                    self.intervalo = 2.0
-                    return self.intervalo
-            else:
-                self.estabilizador.alimentar(
-                    Deteccion(None, None, 0.0, 0.0), segundos)
-                # Sin retrato pero con zona conocida puede ser muerte o
-                # menú: espaciar a 2 s sin perder el desbloqueo de 20 s.
-                self.intervalo = 2.0 if zona else 1.0
-                return self.intervalo
-        self.sin_detectar = 0
-        self.espera_busqueda = 5.0
-        actual = self.estabilizador.alimentar(deteccion, segundos)
+        x0, y0, x1, y1 = caja_habilidades(ancho, alto)
+        # Solo ese pedacito, nunca la pantalla completa.
+        recorte = windows.capturar(x + x0, y + y0, x1 - x0, y1 - y0)
+        deteccion = detectar(recorte, (ancho, alto), self.iconos)
+        actual = self.estabilizador.alimentar(deteccion, self.intervalo)
         if actual:
             rol, heroe = actual
             nombre = heroe.replace("-", " ").title()
@@ -800,12 +655,8 @@ class Lector:
             self.estado.config(text=f"{nombre}\n{rol_txt}")
             self.detalle.config(text=self.t["conectado"])
             self._avisar(rol, heroe)
-            # Rol fijado y mismo héroe: 2 s alcanza y sobra. Si la
-            # lectura fue de otro héroe/rol (candidata), volver a 1 s
-            # para confirmar el cambio rápido.
-            self.intervalo = 2.0 if (rol, heroe) == (deteccion.rol, deteccion.heroe) else 1.0
-        else:
-            self.intervalo = 1.0
+        confirmando = deteccion.segura and (deteccion.rol, deteccion.heroe) != actual
+        self.intervalo = 1.0 if confirmando else 2.0
         return self.intervalo
 
     def _avisar(self, rol: str, heroe: str) -> None:

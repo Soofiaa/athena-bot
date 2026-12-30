@@ -83,8 +83,8 @@ Firma de código gratuita provista por SignPath.io, certificado de SignPath Foun
 - Reviewers: Sofia Menzel ([@Soofiaa](https://github.com/Soofiaa)) — every change proposed by non-committers is reviewed before merging.
 - Approvers: Sofia Menzel ([@Soofiaa](https://github.com/Soofiaa)) — every signing request will be approved manually before a release is signed.
 
-Athena Lector solo mira la esquina del retrato de tu héroe en tu
-pantalla, en tu propio PC; las capturas se procesan localmente y se
+Athena Lector solo mira la franja de tus habilidades en tu pantalla
+(abajo a la derecha), en tu propio PC; las capturas se procesan localmente y se
 descartan, y solo se envían tu héroe y tu rol a Athena después de que
 tú vinculas el lector. Detalle en la
 [política de privacidad](https://soofiaa.github.io/athena-bot/privacy.html).
