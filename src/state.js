@@ -1,5 +1,5 @@
-const fs = require('fs');
 const path = require('path');
+const { isObject, readJson, writeJson } = require('./storage');
 
 // Guarda el estado del bot:
 //  - seen: IDs de parches publicados
@@ -9,32 +9,32 @@ const path = require('path');
 //  - guilds: configuración de avisos por servidor
 //      ({ [guildId]: { channelId, roleId, categories: { parches, tienda, noticias } } })
 //  - players: BattleTag vinculado a cada usuario de Discord ({ [userId]: { id, label } })
-const STATE_FILE = path.join(__dirname, '..', 'data', 'state.json');
+const STATE_FILE = process.env.STATE_DATA_FILE || path.join(__dirname, '..', 'data', 'state.json');
 const MAX_SEEN = 200;
 const DEFAULT_LANG = process.env.DEFAULT_LANG === 'en' ? 'en' : 'es';
 
 const DEFAULT_CATEGORIES = { parches: true, tienda: true, noticias: true };
 
+// Un campo presente con otro tipo es un archivo dañado; uno ausente es de una versión anterior.
+const isValidState = (data) =>
+  ['seen', 'shop', 'news', 'welcomed'].every((k) => data[k] == null || Array.isArray(data[k]))
+  && ['languages', 'guilds', 'players', 'welcomeMessages'].every((k) => data[k] == null || isObject(data[k]));
+
 function loadState() {
-  try {
-    const data = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
-    return {
-      seen: Array.isArray(data.seen) ? data.seen : [],
-      shop: Array.isArray(data.shop) ? data.shop : null,
-      news: Array.isArray(data.news) ? data.news : null,
-      languages: data.languages && typeof data.languages === 'object' ? data.languages : {},
-      guilds: data.guilds && typeof data.guilds === 'object' ? data.guilds : {},
-      players: data.players && typeof data.players === 'object' ? data.players : {},
-      welcomed: Array.isArray(data.welcomed) ? data.welcomed : [],
-      welcomeMessages: data.welcomeMessages && typeof data.welcomeMessages === 'object' ? data.welcomeMessages : {},
-    };
-  } catch {
-    return { seen: [], shop: null, news: null, languages: {}, guilds: {}, players: {}, welcomed: [], welcomeMessages: {} };
-  }
+  const data = readJson(STATE_FILE, { isValid: isValidState }) || {};
+  return {
+    seen: data.seen ?? [],
+    shop: data.shop ?? null,
+    news: data.news ?? null,
+    languages: data.languages ?? {},
+    guilds: data.guilds ?? {},
+    players: data.players ?? {},
+    welcomed: data.welcomed ?? [],
+    welcomeMessages: data.welcomeMessages ?? {},
+  };
 }
 
 function saveState(state) {
-  fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
   const out = {
     seen: (state.seen || []).slice(-MAX_SEEN),
     shop: state.shop ?? null,
@@ -45,7 +45,7 @@ function saveState(state) {
     welcomed: state.welcomed || [],
     welcomeMessages: state.welcomeMessages || {},
   };
-  fs.writeFileSync(STATE_FILE, JSON.stringify(out, null, 2));
+  writeJson(STATE_FILE, out);
 }
 
 // Idioma de un servidor. Los avisos automáticos (sin servidor concreto) usan DEFAULT_LANG.

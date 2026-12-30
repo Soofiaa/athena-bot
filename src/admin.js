@@ -1,6 +1,6 @@
 const crypto = require('crypto');
-const fs = require('fs');
 const path = require('path');
+const { readJson, writeJson } = require('./storage');
 
 // Panel privado de Athena: solo la dueña, entrando con Discord (OAuth2).
 // La página no se enlaza desde el sitio público y cualquier otra cuenta
@@ -15,18 +15,24 @@ function secretFile() {
     || path.join(path.dirname(process.env.OVERLAY_DATA_FILE || path.join(__dirname, '..', 'data', 'overlay.json')), 'admin-secret.json');
 }
 
+const SECRET_MODE = 0o600;
+
 function storedClientSecret() {
   try {
-    return JSON.parse(fs.readFileSync(secretFile(), 'utf8')).discordClientSecret || '';
-  } catch {
+    const data = readJson(secretFile(), {
+      isValid: (d) => typeof d.discordClientSecret === 'string',
+      mode: SECRET_MODE,
+    });
+    return data?.discordClientSecret || '';
+  } catch (err) {
+    // Sin secreto el panel queda cerrado. Solo el código: nunca el contenido.
+    console.error(`Panel: no pude leer el secreto guardado (${err.code || err.name}).`);
     return '';
   }
 }
 
 function saveClientSecret(secret) {
-  const file = secretFile();
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ discordClientSecret: secret }), { mode: 0o600 });
+  writeJson(secretFile(), { discordClientSecret: secret }, { mode: SECRET_MODE });
 }
 
 function config() {
@@ -577,6 +583,8 @@ module.exports = {
   createAdminHandler,
   isConfigured,
   isSnowflake,
+  saveClientSecret,
+  storedClientSecret,
   makeSession,
   readSession,
   csrfToken,

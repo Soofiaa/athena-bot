@@ -1,5 +1,4 @@
 require('dotenv').config();
-const fs = require('fs');
 const path = require('path');
 const {
   Client,
@@ -18,6 +17,7 @@ const {
 } = require('discord.js');
 const { fetchPatches, patchNotesUrl, buildPatchPayload } = require('./patches');
 const { loadState, saveState, getLang, setLang, configuredGuilds, getGuildConfig, setGuildConfig, deleteGuild, alreadyWelcomed, markWelcomed, getWelcomeMessage, setWelcomeMessage } = require('./state');
+const { writeAtomic } = require('./storage');
 const { fetchShop, groupItems, groupTitle, groupDescription, SHOP_URL, OFFICIAL_SHOP_URL } = require('./shop');
 const { onStatusChange, getHeroes } = require('./api');
 const { fetchNews, isSeasonNews } = require('./news');
@@ -354,8 +354,8 @@ const HEARTBEAT_FILE = path.join(__dirname, '..', 'data', 'heartbeat.json');
 function writeHeartbeat() {
   if (!client.isReady()) return;
   try {
-    fs.mkdirSync(path.dirname(HEARTBEAT_FILE), { recursive: true });
-    fs.writeFileSync(
+    // Sin respaldo: se reescribe cada minuto. Atómico para que el healthcheck no lo lea a medias.
+    writeAtomic(
       HEARTBEAT_FILE,
       JSON.stringify({ time: new Date().toISOString(), tag: client.user.tag, ping: client.ws.ping })
     );
