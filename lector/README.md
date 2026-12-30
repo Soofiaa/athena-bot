@@ -56,7 +56,8 @@ Con el lector, la insignia cambia sola mientras juegas.
 Ante la duda no cambia nada: tu insignia se queda en el último rol.
 
 - **Menos de dos habilidades listas**: no decide héroe nuevo. Si ya te
-  había reconocido, mantiene tu rol.
+  había reconocido, mantiene tu rol. Una habilidad enfriando, bloqueada
+  o que estás manteniendo apretada (tarjeta rosada) puede no contar.
 - **D.Va sin meka**: no se ven sus habilidades, así que mantiene Tanque.
 - **Echo duplicando**: ve las habilidades del héroe copiado, pero la
   copia dura 15 segundos y otro rol necesita 45, así que mantiene Daño.

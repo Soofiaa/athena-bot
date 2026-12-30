@@ -107,8 +107,12 @@ class Simuladas(ConIconos):
 
     def test_enfriando_puede_no_decidir_pero_nunca_equivocarse(self):
         for estados in (["enfriando", "lista", "lista"], ["lista", "enfriando"],
-                        ["enfriando"] * 3):
+                        ["enfriando"] * 3, ["recién usada"] * 3, ["casi lista"] * 3):
             self.assertEqual(self.correr(estados)[2], [])
+
+    def test_una_enfriando_y_dos_listas_da_el_heroe(self):
+        for enfriando in ("recién usada", "enfriando", "casi lista"):
+            self.assertEqual(self.correr([enfriando, "lista", "lista"])[1:], ([], []))
 
     def test_con_una_sola_lista_sabe_que_el_heroe_sigue_ahi(self):
         for clave, dibujos in self.dibujos.items():
