@@ -406,6 +406,16 @@ class DescargaDeIconos(unittest.TestCase):
         self.bajar()
         self.assertEqual(len(self.cargados()), 45)
 
+    def test_un_heroe_que_siempre_falla_no_hace_pedir_todo_cada_hora(self):
+        self.bajar()
+        self.vencer()
+        self.heroes["roto"] = {"role": "tank", "abilities": []}
+        self.bajar()
+        self.assertEqual(len(self.pedidas), 1 + 46)  # la revisión semanal
+        self.bajar()
+        self.assertEqual(self.pedidas, [f"{iconos.OVERFAST}/heroes",
+                                        f"{iconos.OVERFAST}/heroes/roto"])
+
     def test_lista_recortada_no_borra_lo_que_ya_funciona(self):
         self.bajar()
         self.vencer()

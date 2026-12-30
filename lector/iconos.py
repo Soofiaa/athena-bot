@@ -137,11 +137,12 @@ def actualizar_iconos(destino: Path, version: str, progreso=None) -> bool:
                 archivo.unlink()
         if progreso is not None:
             progreso(len(lista) - fallos, len(lista))
+        # Si faltó algo se reintenta pronto, pero solo eso: un héroe que
+        # siempre falla no debe repetir la revisión semanal de todos.
         if not fallos:
-            # Si faltó algo, las marcas no avanzan y se reintenta pronto.
             (destino / ".revisado").write_text("")
-            if semanal or edad(".actualizado") == float("inf"):
-                (destino / ".actualizado").write_text("")
+        if fallos < len(lista) / 2 and (semanal or edad(".actualizado") == float("inf")):
+            (destino / ".actualizado").write_text("")
     except Exception:
         pass  # sin internet: se sigue con lo que haya
     return alcanza()

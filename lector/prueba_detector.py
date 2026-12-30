@@ -134,6 +134,8 @@ class Simuladas(ConIconos):
             self.assertEqual(d.a_medias, frozenset())
 
     def test_capturas_completas_sin_hud(self):
+        if not SIN_HUD:
+            self.skipTest("sin capturas completas: se pasan a mano, no están en el repositorio")
         peor = 0.0
         for ruta in SIN_HUD:
             d = mirar(Image.open(ruta).convert("RGB").resize((1920, 1080)), self.iconos)

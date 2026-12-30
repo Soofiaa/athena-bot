@@ -42,15 +42,3 @@ jobs:
         run: python descargar_plantillas.py iconos
       - name: Probar el detector
         run: python prueba_detector.py iconos
-      - name: TEMPORAL medir antes y después
-        shell: bash
-        env: {PYTHONIOENCODING: utf-8}
-        run: |
-          pip install -q psutil
-          git fetch -q --depth 1 origin 399182f8 2>/dev/null || git fetch -q --depth 1 origin main
-          mkdir viejo
-          git show FETCH_HEAD:lector/detector.py > viejo/detector.py
-          git show FETCH_HEAD:lector/descargar_plantillas.py > viejo/descargar_plantillas.py
-          python viejo/descargar_plantillas.py plantillas
-          python medir_tmp.py viejo plantillas
-          python medir_tmp.py nuevo iconos
