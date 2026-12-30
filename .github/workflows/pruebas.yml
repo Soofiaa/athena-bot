@@ -1,0 +1,22 @@
+name: Pruebas del bot
+
+# Corre npm test en cada push y pull request. No publica ni despliega nada.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22 # la misma versión del Dockerfile
+          cache: npm
+      - run: npm ci
+      - run: npm test

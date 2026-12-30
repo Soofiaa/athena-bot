@@ -129,6 +129,14 @@ el contenedor se marca unhealthy si el bot deja de responder a Discord).
 - Cada aviso enviado se registra en `data/state.json`, así no se repite al reiniciar.
 - Si Blizzard cambia el formato de su página, el bot dejará de encontrar parches y lo mostrará en la consola. En ese caso hay que ajustar `src/patches.js`.
 
+### Respaldo y recuperación de datos
+
+- `state.json`, `overlay.json` y `admin-secret.json` se guardan de forma atómica y cada uno tiene un respaldo `.bak` con el último guardado bueno.
+- Si uno se daña, Athena lo aparta como `<archivo>.corrupto-<fecha>`, lo avisa en la consola (líneas que empiezan con `Datos:`) y sigue desde el respaldo.
+- Si tampoco hay respaldo válido, parte vacío, pero el archivo dañado queda en `data/`. Para recuperarlo: detén el bot, repara la copia, guárdala con el nombre original, borra el `.bak` y vuelve a iniciar.
+- Las copias `.corrupto-*` pueden tener datos personales y no se borran solas: elimínalas cuando ya no hagan falta.
+- Si un archivo existe pero no se puede leer (permisos o disco), Athena muestra el error en vez de partir vacía.
+
 ## Estructura
 
 ```
@@ -136,6 +144,7 @@ src/index.js            Bot principal: avisos automáticos, /parche, /tienda, /n
 src/patches.js          Lectura y resumen de las notas oficiales de Blizzard
 src/shop.js             Lectura de la tienda (itemshop.gg)
 src/api.js              Cliente de la API OverFast, con caché
+src/storage.js          Guardado atómico, respaldo y recuperación de los archivos de data/
 src/cache.js            Caché con TTL y deduplicación de peticiones
 src/locale.js           Traducciones de roles, subroles, modos y divisiones
 src/state.js            Avisos enviados, configuración por servidor y BattleTags vinculados

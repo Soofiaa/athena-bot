@@ -5,6 +5,7 @@ const path = require('path');
 const { getHeroes, getPlayerStats, getPlayerSummary } = require('./api');
 const { divisionName, roleName } = require('./locale');
 const { createAdminHandler } = require('./admin');
+const { isObject, readJson, writeJson } = require('./storage');
 
 // Overlay para OBS con acceso por invitación (Fases 1 y 2).
 //
@@ -26,17 +27,19 @@ function emptyStore() {
   return { overlays: {}, access: {}, requests: [], readerPairs: [] };
 }
 
+// Aquí están los accesos pagados: si algo no calza, se trata como archivo dañado
+// (respaldo y copia conservada), nunca como un almacén vacío.
+const isValidStore = (data) => isObject(data.overlays)
+  && (data.access == null || isObject(data.access))
+  && ['requests', 'readerPairs'].every((k) => data[k] == null || Array.isArray(data[k]));
+
 function loadStore() {
   if (storeCache) return storeCache;
-  try {
-    const data = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-    storeCache = data && typeof data.overlays === 'object' ? data : emptyStore();
-    if (!storeCache.access || typeof storeCache.access !== 'object') storeCache.access = {};
-    if (!Array.isArray(storeCache.requests)) storeCache.requests = [];
-    if (!Array.isArray(storeCache.readerPairs)) storeCache.readerPairs = [];
-  } catch {
-    storeCache = emptyStore();
-  }
+  const store = readJson(DATA_FILE, { isValid: isValidStore }) || emptyStore();
+  store.access ??= {};
+  store.requests ??= [];
+  store.readerPairs ??= [];
+  storeCache = store;
   return storeCache;
 }
 
@@ -303,11 +306,7 @@ function adminSetupTokenValid(token) {
 }
 
 function saveStore() {
-  const store = loadStore();
-  fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
-  const tmp = `${DATA_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(store, null, 2));
-  fs.renameSync(tmp, DATA_FILE);
+  writeJson(DATA_FILE, loadStore());
 }
 
 function getOverlay(userId) {
