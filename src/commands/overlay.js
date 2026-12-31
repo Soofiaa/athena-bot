@@ -1,4 +1,4 @@
-const { SlashCommandBuilder } = require('discord.js');
+const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 const { getHeroes, findByName, suggest } = require('../api');
 const { getLinkedPlayer, getLang } = require('../state');
 const {
@@ -148,15 +148,19 @@ function statusLines(record, heroes = {}) {
   }
   lines.push('', `**Últimas partidas** (${d.last10.length} de 10, más reciente primero)`);
   if (d.last10.length) {
-    const mark = { win: '🟩', loss: '🟥', draw: '⬜' };
+    const mark = { win: '🟢', loss: '🔴', draw: '⚪' };
     const word = { win: 'ganada', loss: 'perdida', draw: 'empate' };
-    for (const m of d.last10) lines.push(`${mark[m.result] || '⬜'} ${m.name} · ${word[m.result] || m.result}`);
+    for (const m of d.last10) lines.push(`${mark[m.result] || '⚪'} ${m.name} · ${word[m.result] || m.result}`);
   } else {
     lines.push('Todavía no hay partidas registradas en la franja.');
   }
   lines.push('', '**Actualización**');
+  const chile = publishedAt ? new Intl.DateTimeFormat('es-CL', {
+    timeZone: 'America/Santiago', day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  }).format(new Date(publishedAt)).replace(',', '') : null;
   lines.push(publishedAt
-    ? `Blizzard actualizó tu perfil el <t:${epoch(publishedAt)}:f> (<t:${epoch(publishedAt)}:R>). Si jugaste después, falta que Blizzard publique esas partidas; Athena las suma sola cuando aparezcan.`
+    ? `Blizzard actualizó tu perfil el ${chile} hora de Chile (<t:${epoch(publishedAt)}:R>). Si jugaste después, falta que Blizzard publique esas partidas; Athena las suma sola cuando aparezcan.`
     : 'Blizzard no informa cuándo actualizó tu perfil. Si falta una partida, puede que todavía no la publique.');
   if (!counted.some((t) => t.snapshot.mode === '6v6')) {
     lines.push('La 6v6 por rol también cuenta, si Blizzard la publica en tu perfil. Si la jugaste y no aparece aquí, es Blizzard quien no la muestra: Athena no la descarta.');
@@ -549,10 +553,25 @@ module.exports = {
 
     if (sub === 'estado') {
       const heroes = await heroesByKey().catch(() => ({}));
-      await interaction.reply({
-        content: statusLines(record, heroes).join('\n'),
-        ephemeral: true,
-      });
+      const lines = statusLines(record, heroes);
+      const embed = new EmbedBuilder()
+        .setColor(0xf99e1a)
+        .setTitle(lines[0].replace(/\*\*/g, ''))
+        .setFooter({ text: 'Athena · Overlay' });
+      let field = null;
+      for (const line of lines.slice(1)) {
+        const head = line.match(/^\*\*(.+)\*\*(.*)$/);
+        if (head) {
+          if (field) embed.addFields(field);
+          field = { name: head[1] + head[2], value: '' };
+        } else if (field) {
+          field.value += (field.value ? '\n' : '') + line;
+        } else if (line) {
+          embed.setDescription((embed.data.description ? embed.data.description + '\n' : '') + line);
+        }
+      }
+      if (field) embed.addFields(field);
+      await interaction.reply({ embeds: [embed], ephemeral: true });
       return;
     }
 
