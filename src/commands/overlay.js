@@ -112,6 +112,8 @@ function activationGuide(label, url) {
 const ignoredReason = {
   vacio: 'tu perfil llegó sin competitivas (¿quedó privado?)',
   temporada: 'el número de temporada y los totales de tu perfil no calzan todavía',
+  baja: 'Blizzard muestra menos partidas que antes, y Athena espera otra lectura antes de cambiar tu barra',
+  arrastre: 'tu perfil ya dice la temporada nueva, pero sus totales parecen incluir partidas de la anterior',
   especial: 'tu perfil muestra un número de temporada que Athena no conoce, y no se mezcla con la normal',
 };
 
@@ -155,7 +157,7 @@ function statusLines(record, heroes = {}) {
     lines.push('ℹ️ La 6v6 por rol también cuenta, si Blizzard la publica en tu perfil. Si la jugaste y no aparece aquí, es Blizzard quien no la muestra: Athena no la descarta.');
   }
   for (const { platform, state } of boxes) {
-    const only6v6 = state.snapshot?.mode === '6v6' && !state.parked
+    const only6v6 = state.snapshot?.mode === '6v6' && state.parked?.snapshot?.season !== state.snapshot.season
       && counted.some((t) => t.snapshot === state.snapshot);
     if (only6v6) lines.push(`ℹ️ En ${place(platform)}, Blizzard muestra ahora solo la 6v6 por rol. Si también jugaste 5v5, se sumará cuando vuelva a mostrarlo.`);
   }

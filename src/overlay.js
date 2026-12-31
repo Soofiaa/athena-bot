@@ -356,7 +356,7 @@ function careerTotals(careerStats) {
     const stats = (categories || []).find((c) => c.category === 'game')?.stats || [];
     const game = Object.fromEntries(stats.map((s) => [s.key, s.value]));
     if (key === 'all-heroes') official = game;
-    else heroes[key] = { played: num(game.games_played), won: num(game.games_won), lost: num(game.games_lost), time: num(game.time_played) };
+    else heroes[key] = { played: num(game.games_played), won: num(game.games_won), lost: num(game.games_lost), time: num(game.time_played), winRate: game.win_percentage ?? null };
   }
   const sum = (field) => Object.values(heroes).reduce((total, h) => total + h[field], 0);
   const pick = (key, field) => (official[key] == null ? sum(field) : num(official[key]));
@@ -698,6 +698,12 @@ function detectMatches(prev, next) {
     .filter((h) => h.played > 0 || h.won > 0 || h.lost > 0 || h.time > 0)
     .sort((a, b) => b.time - a.time);
 
+  // Contra cero, el porcentaje de victorias de cada héroe es de estas mismas
+  // partidas: con 100 % solo estuvo en victorias, y sin porcentaje en ninguna.
+  const rates = Object.fromEntries(Object.entries(next.heroes).map(([key, h]) => [key, num(h.winRate)]));
+  const useRates = prev === NO_TOTALS && Object.values(rates).some((rate) => rate > 0);
+  const fits = (h, result) => !useRates || (result === 'win' ? rates[h.key] > 0 : rates[h.key] < 100);
+
   const remaining = heroDeltas.map((h) => ({ ...h }));
   const picked = slots.map(() => null);
   const take = (i, candidates) => {
@@ -717,7 +723,9 @@ function detectMatches(prev, next) {
       take(i, remaining.filter((h) => h[field] > 0));
     });
   }
-  slots.forEach((_, i) => { if (!picked[i]) take(i, remaining.filter((h) => h.time > 0 || h.played > 0)); });
+  slots.forEach((result, i) => {
+    if (!picked[i]) take(i, remaining.filter((h) => (h.time > 0 || h.played > 0) && fits(h, result)));
+  });
   const matches = slots.map((result, i) => ({ hero: picked[i], result, source: 'auto', pending: false, at: next.at }));
 
   // Rol autodetectado: el rol cuyas partidas subieron más en la tanda.
@@ -748,7 +756,8 @@ function boxesOf(record) {
 
 // La temporada actual es la más alta vista en cualquier cajón de la persona.
 function currentSeason(record) {
-  const seasons = boxesOf(record).map(({ state }) => state.snapshot?.season).filter(validSeason);
+  const seasons = boxesOf(record)
+    .flatMap(({ state }) => [state.snapshot?.season, state.parked?.snapshot?.season]).filter(validSeason);
   return seasons.length ? Math.max(...seasons) : null;
 }
 
@@ -764,22 +773,50 @@ function totalsOf(record) {
 const NO_TOTALS = { general: {}, heroes: {}, roles: {} };
 const sameTotals = (a, b) => a.general.played === b.general.played && num(a.general.time) === num(b.general.time);
 
+const HOUR = 60 * 60 * 1000;
+const since = (iso, next) => Date.parse(next.at) - Date.parse(iso);
+
+// ¿Los totales partieron de nuevo? En una misma temporada solo suben; también
+// lo delata un héroe que perdió tiempo, aunque el total general sea mayor. No
+// se miran victorias y derrotas: Blizzard puede corregir un resultado.
+const restarted = (prev, next) => next.general.played < num(prev.general.played)
+  || next.general.time < num(prev.general.time)
+  || Object.entries(prev.heroes || {}).some(([key, h]) => num(next.heroes[key]?.time) < num(h.time));
+
+// ¿La foto trae todavía las partidas de antes, más otras?
+const carries = (prev, next) => num(prev.general.played) > 0
+  && next.general.played > prev.general.played && !restarted(prev, next)
+  && [[prev.general, next.general], ...Object.entries(prev.heroes || {}).map(([key, h]) => [h, next.heroes[key]])]
+    .every(([a, b]) => ['played', 'won', 'lost'].every((k) => num(b?.[k]) >= num(a[k])));
+
+// Los totales de antes de la temporada nueva. Si bajaron hace poco, lo que se ve
+// desde entonces ya puede ser de la nueva: lo antiguo es lo de antes de la baja.
+const oldTotals = (state, next) => (
+  state.peak?.droppedAt && since(state.peak.droppedAt, next) < 48 * HOUR ? state.peak : state.snapshot);
+
 // Decide contra qué comparar una foto nueva: { ignore } si no es confiable,
 // { from } si se puede comparar, o nada si solo fija el punto de partida.
 function baselineFor(state, next) {
   const prev = state.snapshot;
   if (validSeason(prev.season) && next.oddSeason) return { ignore: 'especial' };
-  if (validSeason(prev.season) && next.season != null && next.season !== prev.season) {
-    // Un número menor es una lectura vieja. Uno mayor con los mismos totales
-    // significa que los de la temporada nueva todavía no llegan.
-    const stale = next.season < prev.season || (!next.empty && sameTotals(state.peak || prev, next));
-    // Temporada nueva: contra cero, para no perder sus primeras partidas.
-    return stale ? { ignore: 'temporada' } : { from: NO_TOTALS, reset: true };
+  // Un cajón que no traía número (partidas del juego original) y ahora sí
+  // también estrena temporada. La 6v6 sin número previo es otro total.
+  const newSeason = next.season != null && next.season !== prev.season
+    && (validSeason(prev.season) || (prev.v === SNAPSHOT_VERSION && !prev.empty && !prev.oddSeason && !next.mode));
+  if (newSeason) {
+    if (next.season < prev.season) return { ignore: 'temporada' }; // lectura vieja
+    const old = oldTotals(state, next);
+    // Número nuevo con los totales antiguos: los nuevos todavía no llegan.
+    if (!next.empty && sameTotals(old, next)) return { ignore: 'temporada' };
+    // Los antiguos más otras partidas: contarlas contra cero las inventaría.
+    // Pasado un día se acepta el total, sin llevarlo a la franja.
+    if (carries(old, next)) {
+      const waiting = state.ignored?.reason === 'arrastre' && since(state.ignored.since, next) >= 24 * HOUR;
+      return waiting ? { reset: true } : { ignore: 'arrastre' };
+    }
+    // Contra cero, para no perder sus primeras partidas.
+    return { from: NO_TOTALS, reset: true };
   }
-  // Un cajón antiguo que estrena temporada con los mismos totales: todavía son
-  // los antiguos, y sumarlos contaría partidas de otra temporada.
-  if (prev.v === SNAPSHOT_VERSION && !validSeason(prev.season) && next.season != null
-    && !next.empty && sameTotals(prev, next)) return { ignore: 'temporada' };
   if (next.empty && num(prev.general?.played) > 0) return { ignore: 'vacio' };
   if (next.season != null && next.season === prev.season && (next.mode || null) !== (prev.mode || null)) {
     return { ignore: 'temporada' };
@@ -790,10 +827,13 @@ function baselineFor(state, next) {
   if (!comparable) return {};
 
   const peak = state.peak;
-  if (!peak) {
-    // El total bajó: puede ser un error pasajero, así que se recuerda el más alto.
-    return next.general.played < prev.general.played ? { peak: prev } : { from: prev };
+  if (restarted(prev, next)) {
+    // Puede ser un error pasajero o una temporada cuyo número aún no llega: se
+    // espera una lectura más y se recuerda el total más alto.
+    if (state.ignored?.reason !== 'baja') return { ignore: 'baja' };
+    return { peak: { ...(peak || prev), droppedAt: next.at } };
   }
+  if (!peak) return { from: prev };
   if (next.general.played <= prev.general.played) return { peak };
   // Volvió a subir. Si el tiempo jugado no supera al de antes de la baja, son
   // las mismas partidas que regresan; si lo supera, hubo partidas nuevas.
@@ -804,17 +844,22 @@ function baselineFor(state, next) {
 // Pone al día un cajón con su foto nueva. Devuelve { ignored } si no sirve;
 // si no, contra qué comparar para sacar partidas (`from`) o si recién entra a
 // contar (`entering`), que fija el punto de partida sin inventar partidas.
-function updateBox(state, next, season) {
+function updateBox(state, next) {
   // 5v5 y 6v6 por rol llevan totales separados: se guarda el que deja de verse
-  // y cada uno se compara solo consigo mismo. Mismos totales con otro número
-  // es una lectura a medias, que baselineFor descarta.
+  // y cada uno se compara solo consigo mismo, también al cambiar de temporada.
+  // Totales antiguos con otro número son una lectura a medias, que baselineFor descarta.
   const seen = state.snapshot;
-  if (seen && next.season != null && next.season === seen.season && !next.empty
-    && (next.mode || null) !== (seen.mode || null) && !sameTotals(state.peak || seen, next)) {
+  if (seen && next.season != null && validSeason(seen.season) && next.season >= seen.season && !next.empty
+    && (next.mode || null) !== (seen.mode || null) && !sameTotals(oldTotals(state, next), next)
+    && !(next.season !== seen.season && carries(oldTotals(state, next), next))) {
     const back = state.parked;
     state.parked = { snapshot: seen, peak: state.peak || null };
-    state.snapshot = back?.snapshot || null;
-    state.peak = back?.peak || null;
+    // Una cola nunca vista fija su punto de partida, salvo que estrene
+    // temporada: ahí todo lo que trae es nuevo y se compara contra cero.
+    if (back || next.season === seen.season) {
+      state.snapshot = back?.snapshot || null;
+      state.peak = back?.peak || null;
+    }
   }
   const prev = state.snapshot;
   if (!prev) {
@@ -831,28 +876,25 @@ function updateBox(state, next, season) {
   }
   state.ignored = null;
   state.peak = peak || null;
-  if (reset) state.parked = null;
   // Si el número de temporada no viene, sigue valiendo el último válido.
   state.snapshot = {
     ...next,
     season: next.season ?? prev.season ?? null,
     mode: next.season == null ? prev.mode || null : next.mode,
   };
-  // Solo el cajón que estrena la temporada trae sus primeras partidas a la
-  // franja; el que la alcanza después entra con su total.
-  if (reset && next.season <= season) return { entering: true };
-  return { from, entering: !from && !validSeason(prev.season) };
+  return { from, entering: !from && (reset || !validSeason(prev.season)) };
 }
 
 // Suma a la franja las partidas detectadas. Una registrada a mano no se
 // duplica cuando el automático la detecta después: se marca como confirmada
 // y se conserva el personaje que la persona eligió.
-function addDetected(record, matches) {
+// `until`: lo registrado después de esa fecha no puede estar entre lo detectado.
+function addDetected(record, matches, until = null) {
   let added = 0;
   for (const detected of matches) {
-    const pending = record.matches.find(
-      (m) => m.pending && m.result === detected.result && (!detected.hero || !m.hero || m.hero === detected.hero)
-    ) || record.matches.find((m) => m.pending && m.result === detected.result);
+    const waiting = record.matches.filter((m) => m.pending && m.result === detected.result
+      && !(until && m.at && m.at > until));
+    const pending = waiting.find((m) => !detected.hero || !m.hero || m.hero === detected.hero) || waiting[0];
     if (pending) {
       pending.pending = false;
       if (!pending.hero) pending.hero = detected.hero;
@@ -891,11 +933,13 @@ function applySnapshot(record, snapshots) {
   const before = currentSeason(record);
   const readings = boxesOf(record)
     .filter(({ platform }) => snapshots[platform])
-    .map((box) => ({ ...box, ...updateBox(box.state, snapshots[box.platform], before) }));
+    .map((box) => ({ ...box, ...updateBox(box.state, snapshots[box.platform]) }));
   const season = currentSeason(record);
   const reset = before != null && season > before;
   if (reset) {
-    record.matches = []; // la barra y las últimas 10 son de la temporada
+    // La barra y las últimas 10 son de la temporada. Una registrada a mano hace
+    // poco puede ser de la nueva: se queda esperando su confirmación.
+    record.matches = record.matches.filter((m) => m.pending && m.at && Date.now() - Date.parse(m.at) < 48 * HOUR);
     record.lastPlatform = null;
   }
 
@@ -905,7 +949,8 @@ function applySnapshot(record, snapshots) {
     if (entering) confirmIncluded(record, state.snapshot);
     if (!from) continue;
     const { matches, role } = detectMatches(from, state.snapshot);
-    added += addDetected(record, matches);
+    // Contra cero llegan también partidas de hace días.
+    added += addDetected(record, matches, from === NO_TOTALS ? state.snapshot.publishedAt : null);
     if (matches.length) record.lastPlatform = platform;
     if (role && record.autoRole) record.role = role;
   }
@@ -913,6 +958,31 @@ function applySnapshot(record, snapshots) {
 
   const ignored = readings.find((r) => r.ignored)?.ignored;
   return { reset, added, ...(ignored ? { ignored } : {}) };
+}
+
+// Partidas de la temporada que están en la barra pero no en la franja. Solo
+// para reparar a mano un overlay que se sabe que las perdió: en uno activado a
+// mitad de temporada traería también las de antes de activarlo.
+function missingMatches(record) {
+  const missing = totalsOf(record).filter((t) => t.counts)
+    .flatMap(({ snapshot }) => detectMatches(NO_TOTALS, snapshot).matches);
+  const shown = record.matches.filter((m) => !m.pending);
+  const discount = (same) => {
+    for (let i = shown.length - 1; i >= 0; i--) {
+      const at = missing.findIndex((m) => same(m, shown[i]));
+      if (at >= 0) { missing.splice(at, 1); shown.splice(i, 1); }
+    }
+  };
+  discount((a, b) => a.result === b.result && a.hero === b.hero);
+  discount((a, b) => a.result === b.result);
+  return missing;
+}
+
+// Agrega las que faltan antes de las que ya están. No toca la barra.
+function recoverMatches(record) {
+  const missing = missingMatches(record).map((m) => ({ id: crypto.randomUUID(), ...m, recovered: true }));
+  record.matches = [...missing, ...record.matches].slice(-50);
+  return missing.length;
 }
 
 // Rango del emblema: el del cajón donde se detectó la última partida; si no
@@ -1297,6 +1367,8 @@ module.exports = {
   displayData,
   totalsOf,
   boxesOf,
+  missingMatches,
+  recoverMatches,
   refreshOverlay,
   refreshAll,
   widgetHtml,

@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
+const { spawnSync } = require('child_process');
 process.env.OVERLAY_DATA_FILE = `/tmp/athena-historial-test-${process.pid}.json`;
 process.env.OVERLAY_OWNER_ID = 'owner-1';
 const overlay = require('../src/overlay');
@@ -165,8 +166,14 @@ test('total que baja y se recupera por partes no crea partidas', () => {
 test('total corregido para siempre: la siguiente partida real sí entra', () => {
   const r = nuevo(base());
   const bajo = { ...HEROES, ana: [6, 3, 3, 4900] };
-  assert.deepEqual(aplicar(r, foto(26, [12, 6, 6, 8900], bajo), foto(26, [13, 7, 6, 9500], { ...bajo, kiriko: [7, 4, 3, 4600] })), [0, 1]);
+  const corregido = () => foto(26, [12, 6, 6, 8900], bajo);
+  const jugada = () => foto(26, [13, 7, 6, 9500], { ...bajo, kiriko: [7, 4, 3, 4600] });
+  assert.deepEqual(aplicar(r, corregido(), corregido(), jugada()), [0, 0, 1]);
   assert.deepEqual(franja(r), ['mercy:draw', 'kiriko:win']);
+  // Si llega en la misma espera no se puede distinguir de una corrección: solo la barra.
+  const junto = nuevo(base());
+  assert.deepEqual(aplicar(junto, corregido(), jugada()), [0, 0]);
+  assert.deepEqual([franja(junto), barra(junto)], [['mercy:draw'], [13, 7, 6, 0]]);
 });
 
 test('derrota corregida a victoria con el mismo total: cambia la barra, no la franja', () => {
@@ -298,6 +305,7 @@ test('manual pendiente: una lectura ignorada no la toca y la buena la confirma s
 // ---- PC y consola en una sola barra ----
 
 const C5 = () => consola([5, 3, 2, 4000]);
+const antigua = (total, season) => en('console', season, total, { tracer: total });
 const C6 = () => consola([6, 4, 2, 4700]);
 const nada = () => snapshotFrom({ summary: { competitive: null }, stats: null }, 'console', ROLES);
 
@@ -341,15 +349,16 @@ test('una partida de PC y otra de consola en la misma lectura entran las dos', (
 });
 
 for (const [caso, antes] of [
-  ['de la temporada 14', () => consola([1, 1, 0, 246], 14)],
-  ['del Overwatch original', () => consola([2, 0, 2, 1190], 0)],
-  ['de la temporada 14 en 6v6', () => consola([4, 2, 2, 3000], 1466)],
+  ['de la temporada 14', () => antigua([1, 1, 0, 246], 14)],
+  ['del Overwatch original', () => antigua([2, 0, 2, 1190], 0)],
+  ['de la temporada 14 en 6v6', () => antigua([4, 2, 2, 3000], 1466)],
 ]) {
-  test(`cajón ${caso}: no suma, y al llegar a la actual fija su punto de partida`, () => {
+  test(`cajón ${caso}: no suma, y al llegar a la actual entran sus partidas`, () => {
     const r = crear(base(), antes());
     assert.deepEqual(barra(r), [13, 6, 7, 0]);
-    assert.deepEqual([leer(r, base(), C5()), franja(r), barra(r)], [0, [], [18, 9, 9, 0]]);
-    assert.deepEqual([leer(r, base(), C6()), franja(r)], [1, ['kiriko:win']]);
+    const cinco = [...Array(3).fill('kiriko:win'), ...Array(2).fill('kiriko:loss')];
+    assert.deepEqual([leer(r, base(), C5()), franja(r), barra(r)], [5, cinco, [18, 9, 9, 0]]);
+    assert.deepEqual([leer(r, base(), C6()), franja(r)], [1, [...cinco, 'kiriko:win']]);
   });
 }
 
@@ -374,8 +383,8 @@ test('temporada nueva desde PC: la consola deja de sumar hasta alcanzarla', () =
   leer(r, conUnaMas(), C5());
   assert.equal(leer(r, T27(), C5()), 2);
   assert.deepEqual([franja(r), barra(r)], [['ana:win', 'kiriko:loss'], [2, 1, 1, 0]]);
-  assert.equal(leer(r, T27(), consola([1, 1, 0, 700], 27)), 0);
-  assert.deepEqual([franja(r), barra(r)], [['ana:win', 'kiriko:loss'], [3, 2, 1, 0]]);
+  assert.equal(leer(r, T27(), consola([1, 1, 0, 700], 27)), 1);
+  assert.deepEqual([franja(r), barra(r)], [['ana:win', 'kiriko:loss', 'kiriko:win'], [3, 2, 1, 0]]);
 });
 
 test('temporada nueva desde consola: limpia la franja y entran sus primeras partidas', () => {
@@ -395,12 +404,155 @@ test('lectura vacía o número desconocido en un cajón no frena al otro', () =>
 });
 
 test('registrada a mano: si el cajón que entra ya la trae, no se suma dos veces', () => {
-  const r = crear(base(), consola([1, 1, 0, 246], 14));
+  const r = crear(base(), antigua([1, 1, 0, 246], 14));
   const manual = (result, at) => ({ id: result, hero: 'kiriko', result, source: 'manual', pending: true, at });
   r.matches.push(manual('win', '2026-01-01T00:00:00.000Z'), manual('loss', '2099-01-01T00:00:00.000Z'));
   leer(r, base(), C5());
-  assert.deepEqual(r.matches.map((m) => m.pending), [false, true]); // la segunda es posterior a lo publicado
-  assert.deepEqual([franja(r), barra(r)], [['kiriko:win', 'kiriko:loss'], [19, 9, 10, 0]]);
+  assert.deepEqual(r.matches.map((m) => m.pending), [false, true, false, false, false, false]); // la segunda es posterior a lo publicado
+  assert.deepEqual([franja(r), barra(r)], [['kiriko:win', 'kiriko:loss', 'kiriko:win', 'kiriko:win', 'kiriko:loss', 'kiriko:loss'], [19, 9, 10, 0]]);
+});
+
+// Primeras partidas tras un reinicio de totales. La temporada 26 es un perfil
+// real; la 25 está armada, porque el perfil de entonces no quedó guardado.
+const real26 = () => snapshotFrom(perfil(REPARTIDA), 'pc', ROLES);
+const diez = (season = 25) => foto(season, [10, 5, 5, 8000], { mercy: [4, 2, 2, 3000], dva: [6, 3, 3, 5000] });
+const como = (s, season, horas = 0) => ({ ...s, season, at: new Date(Date.now() + horas * 3600000).toISOString() });
+const CUATRO = ['mercy:win', 'reinhardt:win', 'dva:loss', 'dva:loss'];
+const TOTAL = [4, 2, 2, 0];
+
+for (const [caso, ...lecturas] of [
+  ['el número llega junto con los totales', () => real26()],
+  ['el total baja una lectura antes', () => como(real26(), 25), () => real26()],
+  ['el total baja varias lecturas antes', () => como(real26(), 25), () => como(real26(), 25), () => como(real26(), 25), () => real26()],
+  ['el número falta en la primera', () => como(real26(), null), () => real26()],
+  ['el número llega antes que los totales', () => diez(26), () => real26()],
+]) {
+  test(`reinicio, ${caso}: entran las 4 primeras`, () => {
+    const r = nuevo(diez());
+    aplicar(r, ...lecturas.map((f) => f()));
+    assert.deepEqual([franja(r), barra(r), displayData(r).season], [CUATRO, TOTAL, 26]);
+    assert.deepEqual(aplicar(r, real26()), [0]); // repetir la lectura no agrega nada
+  });
+}
+
+test('reinicio: con la primera baja la barra espera; con la segunda cambia, sin inventar', () => {
+  const r = nuevo(diez());
+  assert.deepEqual([aplicar(r, como(real26(), 25)), barra(r)], [[0], [10, 5, 5, 0]]);
+  assert.match(statusLines(r).join('\n'), /espera otra lectura antes de cambiar tu barra/);
+  assert.deepEqual([aplicar(r, como(real26(), 25)), barra(r), franja(r)], [[0], TOTAL, ['mercy:draw']]);
+});
+
+test('corrección de Blizzard sin cambio de temporada: nunca agrega partidas', () => {
+  const baja = () => foto(26, [8, 4, 4, 6500], { mercy: [3, 2, 1, 2200], dva: [5, 2, 3, 4300] });
+  for (const veces of [1, 2, 5]) {
+    const r = nuevo(diez(26));
+    aplicar(r, ...Array(veces).fill().map(baja), diez(26), diez(26));
+    assert.deepEqual([franja(r), barra(r)], [['mercy:draw'], [10, 5, 5, 0]]);
+  }
+  const queda = nuevo(diez(26));
+  aplicar(queda, baja(), baja(), baja());
+  assert.deepEqual([franja(queda), barra(queda)], [['mercy:draw'], [8, 4, 4, 0]]);
+});
+
+test('número nuevo con las partidas antiguas más otra: espera un día y no las inventa', () => {
+  const arrastre = (horas) => como(foto(26, [11, 6, 5, 8600], { mercy: [5, 3, 2, 3600], dva: [6, 3, 3, 5000] }), 26, horas);
+  const r = nuevo(diez());
+  assert.deepEqual([aplicar(r, arrastre(0), arrastre(23)), franja(r), barra(r)], [[0, 0], ['mercy:draw'], [10, 5, 5, 0]]);
+  assert.match(statusLines(r).join('\n'), /parecen incluir partidas de la anterior/);
+  assert.deepEqual([aplicar(r, arrastre(25)), franja(r), barra(r)], [[0], [], [11, 6, 5, 0]]);
+  // Si los totales nuevos llegan durante la espera, entran.
+  const llega = nuevo(diez());
+  aplicar(llega, arrastre(0), real26());
+  assert.deepEqual([franja(llega), barra(llega)], [CUATRO, TOTAL]);
+  // Pocas partidas antiguas de un mismo héroe se confunden con esto: gana no inventar.
+  const poca = crear(base(), consola([1, 1, 0, 246], 14));
+  assert.deepEqual([leer(poca, base(), C5()), franja(poca), barra(poca)], [0, [], [13, 6, 7, 0]]);
+  // La cola 6v6 nueva en la misma espera tampoco se cuenta dos veces.
+  const cola = nuevo(diez());
+  aplicar(cola, { ...arrastre(0), mode: '6v6' });
+  assert.deepEqual([franja(cola), barra(cola)], [['mercy:draw'], [10, 5, 5, 0]]);
+});
+
+test('mismo número y total mayor, pero con héroes que perdieron tiempo: es un reinicio', () => {
+  const r = nuevo(foto(25, [2, 1, 1, 1500], { ana: [2, 1, 1, 1500] }));
+  assert.deepEqual(aplicar(r, como(real26(), 25), real26()), [0, 4]);
+  assert.deepEqual(franja(r), CUATRO);
+});
+
+test('cada cola que alcanza la temporada trae sus partidas; la vista por primera vez, no', () => {
+  const seis = (season, t) => foto(season, t, { ana: t });
+  const r = nuevo(diez());
+  aplicar(r, seis(2666, [2, 1, 1, 1300])); // estrena la temporada
+  assert.deepEqual([franja(r), barra(r)], [['ana:win', 'ana:loss'], [2, 1, 1, 0]]);
+  aplicar(r, real26());
+  assert.deepEqual([franja(r), barra(r)], [['ana:win', 'ana:loss', ...CUATRO], [6, 3, 3, 0]]);
+  const otra = nuevo(real26());
+  aplicar(otra, seis(2666, [2, 1, 1, 1300]));
+  assert.deepEqual([franja(otra), barra(otra)], [['mercy:draw'], [6, 3, 3, 0]]);
+});
+
+test('registrada a mano antes del reinicio: se confirma una sola vez; las antiguas se van', () => {
+  const r = nuevo(diez());
+  const manual = (hero, horas) => ({ id: hero, hero, result: 'win', source: 'manual', pending: true, at: new Date(Date.now() - horas * 3600000).toISOString() });
+  r.matches.push(manual('ana', 72), manual('mercy', 5));
+  aplicar(r, { ...real26(), publishedAt: new Date().toISOString() });
+  assert.deepEqual([franja(r), barra(r), r.matches.some((m) => m.pending)], [CUATRO, TOTAL, false]);
+});
+
+test('héroe de una partida repartida: el porcentaje descarta a quien no ganó', () => {
+  const s = real26();
+  s.heroes.orisa.time = 900; // más tiempo que Reinhardt, pero sin victorias
+  const r = nuevo(diez());
+  aplicar(r, s);
+  assert.deepEqual(franja(r), CUATRO);
+  // Sin candidato posible queda sin héroe, no se inventa.
+  const nadie = real26();
+  for (const h of ['reinhardt', 'winston', 'sombra', 'sigma']) delete nadie.heroes[h];
+  const q = nuevo(diez());
+  aplicar(q, nadie);
+  assert.deepEqual(franja(q), ['mercy:win', 'null:win', 'dva:loss', 'dva:loss']);
+});
+
+test('recuperar la franja: vista previa sin escribir, código, respaldo y sin duplicar', () => {
+  const dir = fs.mkdtempSync('/tmp/athena-recuperar-');
+  const file = `${dir}/overlay.json`;
+  const correr = (...args) => spawnSync(process.execPath, [`${__dirname}/../src/recuperar-franja.js`, ...args], { env: { ...process.env, OVERLAY_DATA_FILE: file }, encoding: 'utf8' });
+  try {
+    const roto = { ...nuevo(real26()), player: { id: 'Nombre-1234', label: 'Nombre#1234' }, token: 't', matches: [] };
+    const otro = { ...nuevo(base()), userId: '2', player: { id: 'Otro-1' } };
+    fs.writeFileSync(file, JSON.stringify({ overlays: { 1: roto, 2: otro } }));
+    const antes = fs.readFileSync(file, 'utf8');
+
+    const previa = correr('nombre#1234');
+    assert.match(previa.stdout, /mercy ganada, reinhardt ganada, dva perdida, dva perdida/);
+    const codigo = previa.stdout.match(/--aplicar (\w+)/)[1];
+    assert.equal(correr('Nombre#1234', '--aplicar').status, 1);
+    assert.equal(correr('Nombre#1234', '--aplicar', 'otro').status, 1);
+    assert.equal(correr('Nadie#1').status, 1);
+    assert.deepEqual([fs.readdirSync(dir), fs.readFileSync(file, 'utf8')], [['overlay.json'], antes]);
+
+    fs.writeFileSync(`${dir}/heartbeat.json`, JSON.stringify({ time: new Date().toISOString() }));
+    assert.match(correr('Nombre#1234', '--aplicar', codigo).stderr, /Athena está encendida/);
+    assert.equal(fs.readFileSync(file, 'utf8'), antes);
+    fs.rmSync(`${dir}/heartbeat.json`);
+
+    assert.equal(correr('Nombre#1234', '--aplicar', codigo).status, 0);
+    const { overlays } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.deepEqual([franja(overlays[1]), barra(overlays[1]), overlays[1].token], [CUATRO, TOTAL, 't']);
+    assert.deepEqual(overlays[2], JSON.parse(antes).overlays[2]);
+    const copia = fs.readdirSync(dir).find((f) => f.includes('antes-de-recuperar'));
+    assert.equal(fs.readFileSync(`${dir}/${copia}`, 'utf8'), antes);
+    assert.match(correr('Nombre#1234').stdout, /No falta ninguna partida/);
+    assert.deepEqual(aplicar(overlays[1], real26()), [0]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('recuperar la franja: agrega solo las que faltan, antes de las posteriores', () => {
+  const r = { ...nuevo(real26()), matches: [{ hero: 'dva', result: 'loss', pending: false }] };
+  assert.equal(overlay.recoverMatches(r), 3);
+  assert.deepEqual(franja(r), ['mercy:win', 'reinhardt:win', 'dva:loss', 'dva:loss']);
 });
 
 test('rango: el de la última partida detectada, y el del otro cajón si ahí no hay', () => {
