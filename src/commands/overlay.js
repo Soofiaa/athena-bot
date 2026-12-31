@@ -107,6 +107,39 @@ function activationGuide(label, url) {
   ].join('\n');
 }
 
+const ignoredReason = {
+  vacio: 'tu perfil llegó sin competitivas (¿quedó privado?)',
+  temporada: 'el número de temporada y los totales de tu perfil no calzan todavía',
+  especial: 'tu perfil muestra una temporada especial, que no se mezcla con la normal',
+};
+
+// Texto de /overlay estado. Las fechas van como <t:…>: Discord las muestra en
+// la hora local de quien lee.
+function statusLines(record, heroes = {}) {
+  const d = displayData(record, heroes);
+  const { publishedAt, other } = record.snapshot || {};
+  const epoch = (iso) => Math.floor(Date.parse(iso) / 1000);
+  const lines = [
+    `**${d.username}** · ${d.rank ? d.rank.label : 'Sin rango'} ${d.roleLabel}`,
+    `Temporada ${d.season ?? '—'}: ${d.seasonTotals.won}G · ${d.seasonTotals.draws}E · ${d.seasonTotals.lost}P${d.seasonTotals.winrate == null ? '' : ` · ${d.seasonTotals.winrate}%`}`,
+    `Últimas 10 registradas: ${d.last10.length}/10`,
+  ];
+  if (record.lastError) {
+    lines.push(`⚠️ Última lectura falló (${record.lastError}); el widget sigue mostrando el último dato conocido.`);
+  } else if (record.ignored) {
+    lines.push(`⚠️ Desde <t:${epoch(record.ignored.since)}:f> ${ignoredReason[record.ignored.reason]}. El widget sigue mostrando el último dato bueno.`);
+  }
+  lines.push(publishedAt
+    ? `🕒 Blizzard actualizó tu perfil el <t:${epoch(publishedAt)}:f> (<t:${epoch(publishedAt)}:R>). Si jugaste después, falta que Blizzard publique esas partidas; Athena las suma sola cuando aparezcan.`
+    : '🕒 Blizzard no informa cuándo actualizó tu perfil. Si falta una partida, puede que todavía no la publique.');
+  lines.push('ℹ️ Las partidas de la cola 6v6 por rol podrían no aparecer en tu perfil de Blizzard, y entonces tampoco aquí.');
+  if (other) {
+    const names = other.heroes.map((key) => heroes[key]?.name || key).slice(0, 5).join(', ');
+    lines.push(`ℹ️ Tu perfil guarda además ${other.played} competitiva${other.played === 1 ? '' : 's'} en ${other.platform === 'console' ? 'consola' : 'PC'} (${other.won}G · ${other.lost}P${names ? `: ${names}` : ''})${other.season ? `, de la temporada ${other.season}` : ''}. Tu overlay cuenta solo ${other.platform === 'console' ? 'PC' : 'consola'}, así que no se ${other.played === 1 ? 'suma' : 'suman'}.`);
+  }
+  return lines;
+}
+
 async function resolveHero(input) {
   if (!input) return null;
   const heroes = await getHeroes('es');
@@ -491,14 +524,8 @@ module.exports = {
 
     if (sub === 'estado') {
       const heroes = await heroesByKey().catch(() => ({}));
-      const d = displayData(record, heroes);
       await interaction.reply({
-        content: [
-          `**${d.username}** · ${d.rank ? d.rank.label : 'Sin rango'} ${d.roleLabel}`,
-          `Temporada ${d.season ?? '—'}: ${d.seasonTotals.won}G · ${d.seasonTotals.draws}E · ${d.seasonTotals.lost}P${d.seasonTotals.winrate == null ? '' : ` · ${d.seasonTotals.winrate}%`}`,
-          `Últimas 10 registradas: ${d.last10.length}/10`,
-          record.lastError ? `⚠️ Última lectura falló (${record.lastError}); el widget sigue mostrando el último dato conocido.` : 'Datos al día según la última lectura.',
-        ].join('\n'),
+        content: statusLines(record, heroes).join('\n'),
         ephemeral: true,
       });
       return;
@@ -512,6 +539,7 @@ module.exports = {
 };
 
 module.exports.sendSensitive = sendSensitive;
+module.exports.statusLines = statusLines;
 module.exports.activationGuide = activationGuide;
 module.exports.accionLector = accionLector;
 module.exports.lectorGuideParts = lectorGuideParts;

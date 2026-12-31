@@ -16,31 +16,36 @@ const {
   getOverlay,
 } = require('../src/overlay');
 
-function snap({ season = 22, general, roles = {}, heroes = {}, ranks = {} }) {
-  const totals = (x = {}) => ({
-    games_played: x.played || 0,
-    games_won: x.won || 0,
-    games_lost: x.lost || 0,
-    time_played: x.time || 0,
-  });
+function snap({ season = 22, general, heroes = {}, ranks = {} }) {
+  const game = (x = {}) => [{
+    category: 'game',
+    stats: [
+      { key: 'games_played', value: x.played || 0 },
+      { key: 'games_won', value: x.won || 0 },
+      { key: 'games_lost', value: x.lost || 0 },
+      { key: 'time_played', value: x.time || 0 },
+    ],
+  }];
   return snapshotFrom(
     {
-      username: 'Nombre',
-      competitive: {
-        pc: {
-          season,
-          tank: ranks.tank || null,
-          damage: ranks.damage || null,
-          support: ranks.support || { division: 'master', tier: 3, rank_icon: 'icon.png' },
+      summary: {
+        username: 'Nombre',
+        competitive: {
+          pc: {
+            season,
+            tank: ranks.tank || null,
+            damage: ranks.damage || null,
+            support: ranks.support || { division: 'master', tier: 3, rank_icon: 'icon.png' },
+          },
         },
       },
+      stats: { pc: { competitive: { career_stats: {
+        'all-heroes': game(general),
+        ...Object.fromEntries(Object.entries(heroes).map(([k, v]) => [k, game(v)])),
+      } } } },
     },
-    {
-      general: totals(general),
-      roles: Object.fromEntries(Object.entries(roles).map(([k, v]) => [k, totals(v)])),
-      heroes: Object.fromEntries(Object.entries(heroes).map(([k, v]) => [k, totals(v)])),
-    },
-    'pc'
+    'pc',
+    { ana: 'support', kiriko: 'support' }
   );
 }
 
@@ -61,7 +66,6 @@ test('detecta una tanda con héroe y resultado por partida', () => {
   const prev = snap({ general: { played: 10, won: 5, lost: 5 }, heroes: { ana: { played: 5, won: 3, lost: 2, time: 3000 } } });
   const next = snap({
     general: { played: 13, won: 7, lost: 6 },
-    roles: { support: { played: 13, won: 7, lost: 6, time: 8000 } },
     heroes: {
       ana: { played: 7, won: 5, lost: 2, time: 4200 },
       kiriko: { played: 1, won: 0, lost: 1, time: 600 },
