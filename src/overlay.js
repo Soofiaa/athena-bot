@@ -334,8 +334,16 @@ const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const SNAPSHOT_VERSION = 2;
 
 // Número de una temporada normal. Blizzard también publica nulo, 0 (sin
-// temporada de Overwatch 2) y valores fuera de rango como 2666.
+// temporada de Overwatch 2) y valores fuera de rango.
 const validSeason = (n) => Number.isInteger(n) && n > 0 && n < 100;
+
+// Al jugar 6v6 por rol, Blizzard cambia el perfil a un total aparte y pega un
+// 66 a la temporada (26 → 2666). Al volver a 5v5 regresa el total normal.
+function parseSeason(n) {
+  if (validSeason(n)) return { season: n, mode: null };
+  if (n % 100 === 66 && validSeason(Math.floor(n / 100))) return { season: Math.floor(n / 100), mode: '6v6' };
+  return { season: null, mode: null };
+}
 
 // Totales de un cajón (plataforma) del perfil. Manda «all-heroes», el total
 // oficial: sumar héroes pierde las partidas repartidas entre varios, porque
@@ -376,11 +384,12 @@ function snapshotFrom(profile, platform = 'pc', heroRoles = {}) {
   }
   const otherPlatform = platform === 'pc' ? 'console' : 'pc';
   const other = careerTotals(profile?.stats?.[otherPlatform]?.competitive?.career_stats);
-  const otherSeason = summary?.competitive?.[otherPlatform]?.season;
+  const { season, mode } = parseSeason(comp.season);
   return {
     v: SNAPSHOT_VERSION,
-    season: validSeason(comp.season) ? comp.season : null,
-    oddSeason: comp.season && !validSeason(comp.season) ? comp.season : null,
+    season,
+    mode,
+    oddSeason: comp.season && !season ? comp.season : null,
     empty: !general.played && !general.time,
     username: summary?.username || null,
     ranks: Object.fromEntries(ROLES_LIST.map((r) => [r, comp[r] || null])),
@@ -389,7 +398,7 @@ function snapshotFrom(profile, platform = 'pc', heroRoles = {}) {
     heroes,
     other: other.general.played ? {
       platform: otherPlatform,
-      season: validSeason(otherSeason) ? otherSeason : null,
+      season: parseSeason(summary?.competitive?.[otherPlatform]?.season).season,
       played: other.general.played,
       won: other.general.won,
       lost: other.general.lost,
@@ -746,6 +755,9 @@ function baselineFor(record, next) {
     return stale ? { ignore: 'temporada' } : { from: NO_TOTALS, reset: true };
   }
   if (next.empty && num(prev.general?.played) > 0) return { ignore: 'vacio' };
+  if (next.season != null && next.season === prev.season && (next.mode || null) !== (prev.mode || null)) {
+    return { ignore: 'temporada' };
+  }
   // Sin un punto de partida comparable no se sabe qué partidas son nuevas.
   const comparable = prev.v === SNAPSHOT_VERSION
     && (validSeason(prev.season) || (!prev.empty && next.season == null));
@@ -765,8 +777,22 @@ function baselineFor(record, next) {
 
 // Aplica una foto nueva a un overlay guardado. Devuelve qué cambió.
 function applySnapshot(record, next) {
+  // 5v5 y 6v6 por rol llevan totales separados: se guarda el que deja de verse
+  // y cada uno se compara solo consigo mismo. Mismos totales con otro número
+  // es una lectura a medias, que baselineFor descarta.
+  const prev = record.snapshot;
+  if (prev && next.season != null && next.season === prev.season && !next.empty
+    && (next.mode || null) !== (prev.mode || null) && !sameTotals(record.peak || prev, next)) {
+    const back = record.parked;
+    record.parked = { snapshot: prev, peak: record.peak || null };
+    record.snapshot = back?.snapshot || null;
+    record.peak = back?.peak || null;
+  }
   if (!record.snapshot) {
     record.snapshot = next;
+    record.lastError = null;
+    record.failureNotified = false;
+    record.ignored = null;
     return { reset: false, added: 0 };
   }
 
@@ -781,7 +807,10 @@ function applySnapshot(record, next) {
   }
   record.ignored = null;
   record.peak = peak || null;
-  if (reset) record.matches = []; // la barra y las últimas 10 son de la temporada
+  if (reset) {
+    record.matches = []; // la barra y las últimas 10 son de la temporada
+    record.parked = null;
+  }
 
   const { matches, role } = from ? detectMatches(from, next) : { matches: [], role: null };
   let added = 0;
@@ -804,18 +833,24 @@ function applySnapshot(record, next) {
 
   if (role && record.autoRole) record.role = role;
   // Si el número de temporada no viene, sigue valiendo el último válido.
-  record.snapshot = { ...next, season: next.season ?? record.snapshot.season ?? null };
+  record.snapshot = {
+    ...next,
+    season: next.season ?? record.snapshot.season ?? null,
+    mode: next.season == null ? record.snapshot.mode || null : next.mode,
+  };
   return { reset, added };
 }
 
 function displayData(record, heroes = {}, now = Date.now()) {
   const snap = record.snapshot || {};
   const role = effectiveRole(record, now);
-  const rank = snap.ranks?.[role] || null;
+  const parked = record.parked?.snapshot || {}; // el otro total de la temporada (5v5 o 6v6)
+  const total = (field) => num(snap.general?.[field]) + num(parked.general?.[field]);
+  const rank = snap.ranks?.[role] || parked.ranks?.[role] || null;
   const pending = record.matches.filter((m) => m.pending);
-  const won = num(snap.general?.won) + pending.filter((m) => m.result === 'win').length;
-  const lost = num(snap.general?.lost) + pending.filter((m) => m.result === 'loss').length;
-  const played = num(snap.general?.played) + pending.length;
+  const won = total('won') + pending.filter((m) => m.result === 'win').length;
+  const lost = total('lost') + pending.filter((m) => m.result === 'loss').length;
+  const played = total('played') + pending.length;
   const draws = Math.max(0, played - won - lost);
   const decided = won + lost;
   const last10 = record.matches.slice(-10).reverse().map((m) => ({
