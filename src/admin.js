@@ -574,7 +574,7 @@ function createAdminHandler({ listAccess, grantAccess, renewAccess, pauseAccess,
       return true;
     }
 
-    send(res, 404, page('No encontrado', '<h1>No encontrado</h1>'));
+    send(res, 404, page('No encontrado', '<h1>No encontrado</h1><p class="sub">Esta dirección del panel no existe.</p><p><a class="btn" href="/admin">Volver al panel</a></p>'));
     return true;
   };
 }
