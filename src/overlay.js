@@ -17,6 +17,7 @@ const { isObject, readJson, writeJson } = require('./storage');
 // persona puede corregirlo a mano (decisión de diseño 2026-12-18).
 const DATA_FILE = process.env.OVERLAY_DATA_FILE || path.join(__dirname, '..', 'data', 'overlay.json');
 const ROLES_LIST = ['tank', 'damage', 'support'];
+const PLATFORMS = ['pc', 'console'];
 const RESULTS = ['win', 'loss', 'draw'];
 
 let storeCache = null;
@@ -370,9 +371,8 @@ function careerTotals(careerStats) {
   };
 }
 
-// Foto comparable de un jugador: temporada, rangos y totales por rol/héroe.
-// Solo cuenta la plataforma elegida; las partidas del otro cajón quedan en
-// «other» para mostrarlas en /overlay estado y no perderlas en silencio.
+// Foto comparable de una plataforma del perfil: temporada, rangos y totales
+// por rol/héroe.
 function snapshotFrom(profile, platform = 'pc', heroRoles = {}) {
   const summary = profile?.summary;
   const comp = summary?.competitive?.[platform] || {};
@@ -382,8 +382,6 @@ function snapshotFrom(profile, platform = 'pc', heroRoles = {}) {
     const role = roles[heroRoles[key]];
     if (role) for (const field of Object.keys(role)) role[field] += h[field];
   }
-  const otherPlatform = platform === 'pc' ? 'console' : 'pc';
-  const other = careerTotals(profile?.stats?.[otherPlatform]?.competitive?.career_stats);
   const { season, mode } = parseSeason(comp.season);
   return {
     v: SNAPSHOT_VERSION,
@@ -396,26 +394,20 @@ function snapshotFrom(profile, platform = 'pc', heroRoles = {}) {
     general,
     roles,
     heroes,
-    other: other.general.played ? {
-      platform: otherPlatform,
-      season: parseSeason(summary?.competitive?.[otherPlatform]?.season).season,
-      played: other.general.played,
-      won: other.general.won,
-      lost: other.general.lost,
-      heroes: Object.keys(other.heroes).filter((key) => other.heroes[key].played > 0),
-    } : null,
     // Cuándo actualizó Blizzard el perfil; «at» es cuándo lo leyó Athena.
     publishedAt: summary?.last_updated_at ? new Date(summary.last_updated_at * 1000).toISOString() : null,
     at: new Date().toISOString(),
   };
 }
 
-async function fetchSnapshot(playerId, platform) {
+// Una foto por plataforma, con una sola consulta: el perfil trae las dos.
+async function fetchSnapshots(playerId) {
   const [profile, heroes] = await Promise.all([
     getPlayerCompetitive(playerId),
     heroesByKey().catch(() => heroesCache.byKey), // sin la lista solo falta el rol automático
   ]);
-  return snapshotFrom(profile, platform, Object.fromEntries(Object.values(heroes).map((h) => [h.key, h.role])));
+  const heroRoles = Object.fromEntries(Object.values(heroes).map((h) => [h.key, h.role]));
+  return Object.fromEntries(PLATFORMS.map((platform) => [platform, snapshotFrom(profile, platform, heroRoles)]));
 }
 
 async function heroesByKey() {
@@ -434,15 +426,19 @@ function newToken() {
   return crypto.randomBytes(24).toString('base64url');
 }
 
-function createOverlay({ userId, player, platform = 'pc', role = 'support', lang, snapshot }) {
+// Reactivar con el mismo BattleTag conserva la franja, los totales y los
+// ajustes; con otro, parte de cero y solo mantiene el enlace y el lector.
+function createOverlay({ userId, player, role, lang, snapshots }) {
   const store = loadStore();
   const previous = store.overlays[userId];
-  const record = {
+  const same = Boolean(previous?.player?.id) && previous.player.id.toLowerCase() === player.id.toLowerCase();
+  const chosenRole = ROLES_LIST.includes(role) ? role : null;
+  const record = same ? { ...previous, player } : {
     userId,
     player,
-    platform,
-    role: ROLES_LIST.includes(role) ? role : 'support',
-    lang: lang === 'en' ? 'en' : lang === 'es' ? 'es' : (previous?.lang === 'en' ? 'en' : 'es'),
+    platform: 'pc',
+    role: 'support',
+    lang: ['es', 'en'].includes(lang) ? lang : previous?.lang === 'en' ? 'en' : 'es',
     autoRole: true,
     readerMode: previous?.readerMode !== false,
     manualRoleAt: null,
@@ -450,11 +446,11 @@ function createOverlay({ userId, player, platform = 'pc', role = 'support', lang
     readerKeyHash: previous?.readerKeyHash || null,
     liveRole: previous?.liveRole || null,
     createdAt: previous?.createdAt || new Date().toISOString(),
-    snapshot,
+    snapshot: null,
     matches: [],
-    lastError: null,
-    failureNotified: false,
   };
+  if (chosenRole) Object.assign(record, { role: chosenRole, autoRole: true, manualRoleAt: null });
+  applySnapshot(record, snapshots);
   store.overlays[userId] = record;
   saveStore();
   return record;
@@ -739,21 +735,51 @@ function detectMatches(prev, next) {
   return { matches, role };
 }
 
+// Los cajones de un overlay. El primero vive en el registro mismo, donde
+// siempre estuvo (`platform` dice cuál es), y el de la otra plataforma en
+// `second`: así los overlays ya activados siguen valiendo sin convertirlos.
+function boxesOf(record) {
+  const first = record.platform === 'console' ? 'console' : 'pc';
+  return [
+    { platform: first, state: record },
+    { platform: first === 'pc' ? 'console' : 'pc', state: record.second || {} },
+  ];
+}
+
+// La temporada actual es la más alta vista en cualquier cajón de la persona.
+function currentSeason(record) {
+  const seasons = boxesOf(record).map(({ state }) => state.snapshot?.season).filter(validSeason);
+  return seasons.length ? Math.max(...seasons) : null;
+}
+
+// Todos los totales guardados (hasta cuatro: PC y consola, 5v5 y 6v6) y si
+// cuentan: solo los de la temporada actual.
+function totalsOf(record) {
+  const season = currentSeason(record);
+  return boxesOf(record).flatMap(({ platform, state }) => [state.snapshot, state.parked?.snapshot]
+    .filter(Boolean)
+    .map((snapshot) => ({ platform, snapshot, counts: season != null && snapshot.season === season })));
+}
+
 const NO_TOTALS = { general: {}, heroes: {}, roles: {} };
 const sameTotals = (a, b) => a.general.played === b.general.played && num(a.general.time) === num(b.general.time);
 
 // Decide contra qué comparar una foto nueva: { ignore } si no es confiable,
 // { from } si se puede comparar, o nada si solo fija el punto de partida.
-function baselineFor(record, next) {
-  const prev = record.snapshot;
+function baselineFor(state, next) {
+  const prev = state.snapshot;
   if (validSeason(prev.season) && next.oddSeason) return { ignore: 'especial' };
   if (validSeason(prev.season) && next.season != null && next.season !== prev.season) {
     // Un número menor es una lectura vieja. Uno mayor con los mismos totales
     // significa que los de la temporada nueva todavía no llegan.
-    const stale = next.season < prev.season || (!next.empty && sameTotals(record.peak || prev, next));
+    const stale = next.season < prev.season || (!next.empty && sameTotals(state.peak || prev, next));
     // Temporada nueva: contra cero, para no perder sus primeras partidas.
     return stale ? { ignore: 'temporada' } : { from: NO_TOTALS, reset: true };
   }
+  // Un cajón antiguo que estrena temporada con los mismos totales: todavía son
+  // los antiguos, y sumarlos contaría partidas de otra temporada.
+  if (prev.v === SNAPSHOT_VERSION && !validSeason(prev.season) && next.season != null
+    && !next.empty && sameTotals(prev, next)) return { ignore: 'temporada' };
   if (next.empty && num(prev.general?.played) > 0) return { ignore: 'vacio' };
   if (next.season != null && next.season === prev.season && (next.mode || null) !== (prev.mode || null)) {
     return { ignore: 'temporada' };
@@ -763,7 +789,7 @@ function baselineFor(record, next) {
     && (validSeason(prev.season) || (!prev.empty && next.season == null));
   if (!comparable) return {};
 
-  const peak = record.peak;
+  const peak = state.peak;
   if (!peak) {
     // El total bajó: puede ser un error pasajero, así que se recuerda el más alto.
     return next.general.played < prev.general.played ? { peak: prev } : { from: prev };
@@ -775,49 +801,55 @@ function baselineFor(record, next) {
   return { from: next.general.played > peak.general.played ? peak : prev };
 }
 
-// Aplica una foto nueva a un overlay guardado. Devuelve qué cambió.
-function applySnapshot(record, next) {
+// Pone al día un cajón con su foto nueva. Devuelve { ignored } si no sirve;
+// si no, contra qué comparar para sacar partidas (`from`) o si recién entra a
+// contar (`entering`), que fija el punto de partida sin inventar partidas.
+function updateBox(state, next, season) {
   // 5v5 y 6v6 por rol llevan totales separados: se guarda el que deja de verse
   // y cada uno se compara solo consigo mismo. Mismos totales con otro número
   // es una lectura a medias, que baselineFor descarta.
-  const prev = record.snapshot;
-  if (prev && next.season != null && next.season === prev.season && !next.empty
-    && (next.mode || null) !== (prev.mode || null) && !sameTotals(record.peak || prev, next)) {
-    const back = record.parked;
-    record.parked = { snapshot: prev, peak: record.peak || null };
-    record.snapshot = back?.snapshot || null;
-    record.peak = back?.peak || null;
+  const seen = state.snapshot;
+  if (seen && next.season != null && next.season === seen.season && !next.empty
+    && (next.mode || null) !== (seen.mode || null) && !sameTotals(state.peak || seen, next)) {
+    const back = state.parked;
+    state.parked = { snapshot: seen, peak: state.peak || null };
+    state.snapshot = back?.snapshot || null;
+    state.peak = back?.peak || null;
   }
-  if (!record.snapshot) {
-    record.snapshot = next;
-    record.lastError = null;
-    record.failureNotified = false;
-    record.ignored = null;
-    return { reset: false, added: 0 };
+  const prev = state.snapshot;
+  if (!prev) {
+    state.snapshot = next;
+    state.ignored = null;
+    return { entering: true };
   }
 
-  const { ignore, from, peak, reset = false } = baselineFor(record, next);
-  // La lectura funcionó, aunque sus datos no sirvan.
-  record.lastError = null;
-  record.failureNotified = false;
+  const { ignore, from, peak, reset = false } = baselineFor(state, next);
   if (ignore) {
     // Se conserva todo lo mostrado; /overlay estado explica por qué.
-    record.ignored = { reason: ignore, since: record.ignored?.reason === ignore ? record.ignored.since : next.at };
-    return { reset: false, added: 0, ignored: ignore };
+    state.ignored = { reason: ignore, since: state.ignored?.reason === ignore ? state.ignored.since : next.at };
+    return { ignored: ignore };
   }
-  record.ignored = null;
-  record.peak = peak || null;
-  if (reset) {
-    record.matches = []; // la barra y las últimas 10 son de la temporada
-    record.parked = null;
-  }
+  state.ignored = null;
+  state.peak = peak || null;
+  if (reset) state.parked = null;
+  // Si el número de temporada no viene, sigue valiendo el último válido.
+  state.snapshot = {
+    ...next,
+    season: next.season ?? prev.season ?? null,
+    mode: next.season == null ? prev.mode || null : next.mode,
+  };
+  // Solo el cajón que estrena la temporada trae sus primeras partidas a la
+  // franja; el que la alcanza después entra con su total.
+  if (reset && next.season <= season) return { entering: true };
+  return { from, entering: !from && !validSeason(prev.season) };
+}
 
-  const { matches, role } = from ? detectMatches(from, next) : { matches: [], role: null };
+// Suma a la franja las partidas detectadas. Una registrada a mano no se
+// duplica cuando el automático la detecta después: se marca como confirmada
+// y se conserva el personaje que la persona eligió.
+function addDetected(record, matches) {
   let added = 0;
   for (const detected of matches) {
-    // Una partida registrada a mano no se duplica cuando el automático
-    // la detecta después: se marca como confirmada y se conserva el
-    // personaje que la persona eligió.
     const pending = record.matches.find(
       (m) => m.pending && m.result === detected.result && (!detected.hero || !m.hero || m.hero === detected.hero)
     ) || record.matches.find((m) => m.pending && m.result === detected.result);
@@ -829,24 +861,81 @@ function applySnapshot(record, next) {
       added++;
     }
   }
+  return added;
+}
+
+// El total de un cajón que entra a contar puede traer ya una partida
+// registrada a mano: con mismo héroe y resultado se confirma, sin sumarla otra vez.
+function confirmIncluded(record, snapshot) {
+  const left = {};
+  for (const m of record.matches) {
+    if (!m.pending || !m.hero || (m.at && snapshot.publishedAt && m.at > snapshot.publishedAt)) continue;
+    const h = snapshot.heroes?.[m.hero];
+    if (!h) continue;
+    left[m.hero] ??= { win: h.won, loss: h.lost, draw: h.played - h.won - h.lost };
+    if (left[m.hero][m.result] > 0) {
+      left[m.hero][m.result]--;
+      m.pending = false;
+    }
+  }
+}
+
+// Aplica una lectura del perfil ({ pc, console }) a un overlay guardado.
+// Cada cajón se compara solo consigo mismo. Devuelve qué cambió.
+function applySnapshot(record, snapshots) {
+  // La lectura funcionó, aunque sus datos no sirvan.
+  record.lastError = null;
+  record.failureNotified = false;
+  record.second ??= {};
+
+  const before = currentSeason(record);
+  const readings = boxesOf(record)
+    .filter(({ platform }) => snapshots[platform])
+    .map((box) => ({ ...box, ...updateBox(box.state, snapshots[box.platform], before) }));
+  const season = currentSeason(record);
+  const reset = before != null && season > before;
+  if (reset) {
+    record.matches = []; // la barra y las últimas 10 son de la temporada
+    record.lastPlatform = null;
+  }
+
+  let added = 0;
+  for (const { platform, state, from, entering } of readings) {
+    if (season == null || state.snapshot?.season !== season) continue; // cajón de otra temporada
+    if (entering) confirmIncluded(record, state.snapshot);
+    if (!from) continue;
+    const { matches, role } = detectMatches(from, state.snapshot);
+    added += addDetected(record, matches);
+    if (matches.length) record.lastPlatform = platform;
+    if (role && record.autoRole) record.role = role;
+  }
   record.matches = record.matches.slice(-50);
 
-  if (role && record.autoRole) record.role = role;
-  // Si el número de temporada no viene, sigue valiendo el último válido.
-  record.snapshot = {
-    ...next,
-    season: next.season ?? record.snapshot.season ?? null,
-    mode: next.season == null ? record.snapshot.mode || null : next.mode,
-  };
-  return { reset, added };
+  const ignored = readings.find((r) => r.ignored)?.ignored;
+  return { reset, added, ...(ignored ? { ignored } : {}) };
+}
+
+// Rango del emblema: el del cajón donde se detectó la última partida; si no
+// hay, el que tenga más partidas de la temporada. Si ahí no hay rango en ese
+// rol, el del otro. Nunca se promedian.
+function rankFor(record, role) {
+  const all = totalsOf(record);
+  const counted = all.filter((t) => t.counts);
+  const usable = counted.length ? counted : all;
+  const played = (platform) => usable.filter((t) => t.platform === platform)
+    .reduce((sum, t) => sum + num(t.snapshot.general?.played), 0);
+  const order = [...PLATFORMS].sort((a, b) => (b === record.lastPlatform) - (a === record.lastPlatform)
+    || played(b) - played(a));
+  return order.flatMap((platform) => usable.filter((t) => t.platform === platform))
+    .map((t) => t.snapshot.ranks?.[role]).find(Boolean) || null;
 }
 
 function displayData(record, heroes = {}, now = Date.now()) {
   const snap = record.snapshot || {};
   const role = effectiveRole(record, now);
-  const parked = record.parked?.snapshot || {}; // el otro total de la temporada (5v5 o 6v6)
-  const total = (field) => num(snap.general?.[field]) + num(parked.general?.[field]);
-  const rank = snap.ranks?.[role] || parked.ranks?.[role] || null;
+  const counted = totalsOf(record).filter((t) => t.counts);
+  const total = (field) => counted.reduce((sum, t) => sum + num(t.snapshot.general?.[field]), 0);
+  const rank = rankFor(record, role);
   const pending = record.matches.filter((m) => m.pending);
   const won = total('won') + pending.filter((m) => m.result === 'win').length;
   const lost = total('lost') + pending.filter((m) => m.result === 'loss').length;
@@ -861,7 +950,7 @@ function displayData(record, heroes = {}, now = Date.now()) {
   }));
   return {
     username: snap.username || record.player?.label || '',
-    season: snap.season ?? null,
+    season: currentSeason(record),
     role,
     liveHero: role === record.liveRole?.role ? record.liveRole.hero : null,
     lang: record.lang === 'en' ? 'en' : 'es',
@@ -885,7 +974,7 @@ function displayData(record, heroes = {}, now = Date.now()) {
 
 async function refreshOverlay(record) {
   try {
-    const next = await fetchSnapshot(record.player.id, record.platform);
+    const next = await fetchSnapshots(record.player.id);
     const result = applySnapshot(record, next);
     saveStore();
     return result;
@@ -1185,7 +1274,7 @@ module.exports = {
   consumeAdminSetupToken,
   adminSetupTokenValid,
   snapshotFrom,
-  fetchSnapshot,
+  fetchSnapshots,
   heroesByKey,
   createOverlay,
   rotateToken,
@@ -1206,6 +1295,8 @@ module.exports = {
   detectMatches,
   applySnapshot,
   displayData,
+  totalsOf,
+  boxesOf,
   refreshOverlay,
   refreshAll,
   widgetHtml,

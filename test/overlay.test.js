@@ -107,7 +107,7 @@ test('partida manual no se duplica cuando llega la detección automática', () =
   const r = record(prev);
   r.matches = [{ id: 'm1', hero: 'ana', result: 'win', source: 'manual', pending: true }];
   const next = snap({ general: { played: 11, won: 6, lost: 5 }, heroes: { ana: { played: 6, won: 4, lost: 2, time: 3600 } } });
-  applySnapshot(r, next);
+  applySnapshot(r, { pc: next });
   assert.equal(r.matches.length, 1);
   assert.equal(r.matches[0].pending, false);
 });
@@ -115,7 +115,7 @@ test('partida manual no se duplica cuando llega la detección automática', () =
 test('cambio de temporada limpia barra y últimas 10', () => {
   const r = record(snap({ season: 22, general: { played: 20, won: 11, lost: 9 } }));
   r.matches = [{ hero: 'ana', result: 'win', pending: false }];
-  const result = applySnapshot(r, snap({ season: 23, general: { played: 0, won: 0, lost: 0 } }));
+  const result = applySnapshot(r, { pc: snap({ season: 23, general: { played: 0, won: 0, lost: 0 } }) });
   assert.equal(result.reset, true);
   assert.equal(r.matches.length, 0);
   assert.equal(displayData(r).seasonTotals.played, 0);
@@ -156,7 +156,7 @@ test('quitar acceso borra el overlay y revoca el enlace', () => {
   const created = createOverlay({
     userId: 'amigo-1',
     player: { id: 'Amigo-1234', label: 'Amigo#1234' },
-    snapshot: snap({ general: { played: 0, won: 0, lost: 0 } }),
+    snapshots: { pc: snap({ general: { played: 0, won: 0, lost: 0 } }) },
   });
   assert.ok(created.token.length >= 20);
   const result = revokeAccess('amigo-1');
@@ -244,7 +244,7 @@ test('vencimiento: meses al autorizar, aviso 3 días antes una vez y corte al ve
   entry = listAccess().find((a) => a.userId === 'paga-1');
   assert.equal(entry.expiresAt, '2027-04-19T12:00:00.000Z');
 
-  createOverlay({ userId: 'paga-1', player: { id: 'P-1', label: 'P#1' }, snapshot: snap({ general: {} }) });
+  createOverlay({ userId: 'paga-1', player: { id: 'P-1', label: 'P#1' }, snapshots: { pc: snap({ general: {} }) } });
   const avisos = [];
   const notify = async (x) => avisos.push(x);
   await checkExpirations({ now: new Date('2027-04-17T12:00:00Z'), notify });
@@ -386,7 +386,7 @@ test('panel: el estado de vencimiento no se repite entre texto y pastilla', asyn
 test('pausa: apaga el overlay, congela el vencimiento y reanudar corre la fecha', async () => {
   const { grantAccess, pauseAccess, resumeAccess, renewAccess, checkExpirations, hasAccess, createOverlay, getOverlay, findByToken, listAccess } = require('../src/overlay');
   grantAccess('pausa-1', 'owner-1', 1, new Date('2026-12-19T12:00:00Z'));
-  const record = createOverlay({ userId: 'pausa-1', player: { id: 'P-2', label: 'P#2' }, snapshot: snap({ general: {} }) });
+  const record = createOverlay({ userId: 'pausa-1', player: { id: 'P-2', label: 'P#2' }, snapshots: { pc: snap({ general: {} }) } });
   assert.equal(hasAccess('pausa-1'), true);
   assert.ok(findByToken(record.token));
 

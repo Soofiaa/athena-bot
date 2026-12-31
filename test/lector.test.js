@@ -37,7 +37,7 @@ function snapshot() {
 }
 
 test('lector: clave propia y el último rol detectado persiste aunque la señal sea vieja', () => {
-  createOverlay({ userId: 'owner-1', player: { id: 'Nombre-1234', label: 'Nombre#1234' }, role: 'support', snapshot: snapshot() });
+  createOverlay({ userId: 'owner-1', player: { id: 'Nombre-1234', label: 'Nombre#1234' }, role: 'support', snapshots: { pc: snapshot() } });
   const key = createReaderKey('owner-1');
   assert.ok(key.length >= 20);
   assert.equal(findByReaderKey(key).userId, 'owner-1');
@@ -76,7 +76,7 @@ test('lector: el cambio manual manda y revocar la clave corta la señal', () => 
 test('lector: vinculación por código, solo con acceso vigente y de un solo uso', () => {
   // Persona autorizada con overlay.
   grantAccess('user-2', 'owner-1', 'none');
-  createOverlay({ userId: 'user-2', player: { id: 'Otra-1', label: 'Otra#1' }, role: 'support', snapshot: snapshot() });
+  createOverlay({ userId: 'user-2', player: { id: 'Otra-1', label: 'Otra#1' }, role: 'support', snapshots: { pc: snapshot() } });
 
   const pair = startReaderPair();
   assert.match(pair.userCode, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
@@ -191,7 +191,7 @@ test('lector: el último rol sobrevive a un reinicio de Athena (datos en disco)'
 
 test('lector: sin detección nunca, manda el rol de siempre', () => {
   grantAccess('user-3', 'owner-1', 'none');
-  createOverlay({ userId: 'user-3', player: { id: 'Tres-1', label: 'Tres#1' }, role: 'damage', snapshot: snapshot() });
+  createOverlay({ userId: 'user-3', player: { id: 'Tres-1', label: 'Tres#1' }, role: 'damage', snapshots: { pc: snapshot() } });
   setRole('user-3', 'lector');
   assert.equal(getOverlay('user-3').liveRole, null);
   assert.equal(effectiveRole(getOverlay('user-3')), 'damage');
