@@ -446,10 +446,15 @@ test('panel: fila pausada con pastilla, Reanudar y conteo aparte', async () => {
   const day = 86400000;
   const calls = [];
   const handler = createAdminHandler({
-    listAccess: () => [
-      { userId: '555555555555555555', status: 'paused', pausedAt: new Date(Date.now() - 10 * day).toISOString(), expiresAt: new Date(Date.now() - 1 * day).toISOString(), months: 1 },
-      { userId: '666666666666666666', expiresAt: new Date(Date.now() + 30 * day).toISOString(), months: 1 },
-    ],
+    // Una sola base de tiempo: con Date.now() por fecha, la diferencia
+    // pasa de 9 días por milisegundos y el conteo sube a 10 según la hora.
+    listAccess: () => {
+      const now = Date.now();
+      return [
+        { userId: '555555555555555555', status: 'paused', pausedAt: new Date(now - 10 * day).toISOString(), expiresAt: new Date(now - 1 * day).toISOString(), months: 1 },
+        { userId: '666666666666666666', expiresAt: new Date(now + 30 * day).toISOString(), months: 1 },
+      ];
+    },
     grantAccess: () => true,
     renewAccess: () => ({ expiresAt: null }),
     pauseAccess: (id) => { calls.push(['pause', id]); return { status: 'paused' }; },
