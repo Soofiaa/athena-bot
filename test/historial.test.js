@@ -21,6 +21,10 @@ test.after(() => {
 });
 
 // Perfil mínimo con la misma forma que los reales. t = [jugadas, ganadas, perdidas, segundos]
+const RANGOS = {
+  pc: { support: { division: 'gold', tier: 2 } },
+  console: { support: { division: 'diamond', tier: 4 }, tank: { division: 'silver', tier: 1 } },
+};
 const juego = ([played, won, lost, time]) => [{
   category: 'game',
   stats: [
@@ -28,14 +32,15 @@ const juego = ([played, won, lost, time]) => [{
     { key: 'games_lost', value: lost }, { key: 'time_played', value: time },
   ],
 }];
-function foto(season, total, heroes = {}) {
+const foto = (season, total, heroes) => en('pc', season, total, heroes);
+function en(platform, season, total, heroes = {}) {
   return snapshotFrom({
-    summary: { username: 'Nombre', last_updated_at: 1798400000, competitive: { pc: { season } } },
-    stats: { pc: { competitive: { career_stats: {
+    summary: { username: 'Nombre', last_updated_at: 1798400000, competitive: { [platform]: { season, ...RANGOS[platform] } } },
+    stats: { [platform]: { competitive: { career_stats: {
       'all-heroes': juego(total),
       ...Object.fromEntries(Object.entries(heroes).map(([k, v]) => [k, juego(v)])),
     } } } },
-  }, 'pc', ROLES);
+  }, platform, ROLES);
 }
 const vacia = () => snapshotFrom({ summary: { username: 'Nombre', competitive: null }, stats: null }, 'pc', ROLES);
 const HEROES = { ana: [7, 3, 4, 5000], kiriko: [6, 3, 3, 4000] };
@@ -45,7 +50,14 @@ const vieja = { hero: 'mercy', result: 'draw', source: 'auto', pending: false };
 const nuevo = (snapshot) => ({ userId: '1', player: { id: 'x' }, platform: 'pc', role: 'support', autoRole: true, snapshot, matches: [{ ...vieja }] });
 const franja = (r) => r.matches.map((m) => `${m.hero}:${m.result}`);
 const barra = (r) => { const t = displayData(r).seasonTotals; return [t.played, t.won, t.lost, t.draws]; };
-const aplicar = (r, ...fotos) => fotos.map((f) => applySnapshot(r, f).added);
+const aplicar = (r, ...fotos) => fotos.map((f) => applySnapshot(r, { pc: f }).added);
+
+// PC y consola juntos, como llegan de una lectura del perfil.
+const consola = (total, season = 26) => en('console', season, total, { kiriko: total });
+const leer = (r, pc, c) => applySnapshot(r, { pc, console: c }).added;
+let personas = 0;
+const crear = (pc, c, extra = {}) => createOverlay({ userId: `p-${++personas}`, player: { id: `P-${personas}` }, snapshots: { pc, console: c }, ...extra });
+const creado = (nombre) => crear(...['pc', 'console'].map((p) => snapshotFrom(perfil(nombre), p, ROLES)));
 
 // Quita al perfil una partida: así era justo antes de jugarla.
 function antesDe(nombre, plataforma, cambios) {
@@ -57,12 +69,11 @@ function antesDe(nombre, plataforma, cambios) {
   return p;
 }
 
-test('real: con PC y consola solo cuenta la plataforma elegida y guarda la otra aparte', () => {
+test('real: PC y consola se leen por separado del mismo perfil', () => {
   const pc = snapshotFrom(perfil(PC_Y_CONSOLA), 'pc');
   assert.deepEqual([pc.general.played, pc.general.won, pc.general.lost], [12, 6, 6]);
   assert.equal(pc.season, 26);
   assert.equal(pc.heroes.dva, undefined);
-  assert.deepEqual(pc.other, { platform: 'console', season: null, played: 2, won: 0, lost: 2, heroes: ['dva', 'lucio'] });
   const consola = snapshotFrom(perfil(PC_Y_CONSOLA), 'console');
   assert.deepEqual([consola.general.played, consola.general.won, consola.general.lost], [2, 0, 2]);
 });
@@ -136,7 +147,6 @@ test('activado con el perfil vacío: la primera lectura con datos solo fija el p
 test('real: perfil sin competitivas en PC se reconoce como vacío', () => {
   const s = snapshotFrom(perfil(SIN_COMPETITIVAS), 'pc');
   assert.equal(s.empty, true);
-  assert.equal(s.other.played, 64);
 });
 
 test('total que baja y se corrige no crea partidas', () => {
@@ -169,7 +179,7 @@ const T27 = () => foto(27, [2, 1, 1, 1200], { ana: [1, 1, 0, 700], kiriko: [1, 0
 
 test('temporada nueva: limpia la anterior y conserva sus primeras partidas', () => {
   const r = nuevo(base());
-  const result = applySnapshot(r, T27());
+  const result = applySnapshot(r, { pc: T27() });
   assert.deepEqual([result.reset, result.added], [true, 2]);
   assert.deepEqual(franja(r), ['ana:win', 'kiriko:loss']);
   assert.deepEqual(barra(r), [2, 1, 1, 0]);
@@ -285,6 +295,150 @@ test('manual pendiente: una lectura ignorada no la toca y la buena la confirma s
   assert.deepEqual([franja(r), r.matches[1].pending], [['mercy:draw', 'ana:win'], false]);
 });
 
+// ---- PC y consola en una sola barra ----
+
+const C5 = () => consola([5, 3, 2, 4000]);
+const C6 = () => consola([6, 4, 2, 4700]);
+const nada = () => snapshotFrom({ summary: { competitive: null }, stats: null }, 'console', ROLES);
+
+test('real: suma solo los cajones de la temporada actual, sea cual sea la plataforma', () => {
+  const de = (nombre) => { const r = creado(nombre); return [barra(r), displayData(r).season, franja(r)]; };
+  assert.deepEqual(de(PC_Y_CONSOLA), [[12, 6, 6, 0], 26, []]); // consola del Overwatch original
+  assert.deepEqual(de(REPARTIDA), [[4, 2, 2, 0], 26, []]); // consola de la temporada 14
+  assert.deepEqual(de(SIN_COMPETITIVAS), [[64, 38, 26, 0], 26, []]); // solo consola, en 2666
+});
+
+test('overlay ya activado: el segundo cajón suma sin tocar franja, enlace ni ajustes', () => {
+  const r = { ...nuevo(base()), token: 'enlace', readerKeyHash: 'lector', lang: 'en' };
+  assert.equal(leer(r, base(), C5()), 0);
+  assert.deepEqual([franja(r), barra(r)], [['mercy:draw'], [18, 9, 9, 0]]);
+  assert.deepEqual([r.token, r.readerKeyHash, r.lang, r.platform], ['enlace', 'lector', 'en', 'pc']);
+});
+
+test('overlay ya activado en consola: su cajón sigue comparándose con consola', () => {
+  const r = { ...nuevo(C5()), platform: 'console' };
+  assert.equal(leer(r, base(), C6()), 1);
+  assert.deepEqual([franja(r), barra(r)], [['mercy:draw', 'kiriko:win'], [19, 10, 9, 0]]);
+});
+
+test('alternar entre los cuatro cajones no pierde ni duplica', () => {
+  const r = crear(base(), C5());
+  const S6 = () => consola([2, 1, 1, 1500], 2666);
+  const S6mas = () => consola([3, 1, 2, 2200], 2666);
+  const pasos = [
+    [conUnaMas(), C5()], [conUnaMas(), C6()], [SEIS(), C6()], [SEIS_MAS(), S6()],
+    [conUnaMas(), S6mas()], [SEIS_MAS(), C6()], [conUnaMas(), S6mas()],
+  ];
+  assert.deepEqual(pasos.map(([p, c]) => leer(r, p, c)), [1, 1, 0, 1, 1, 0, 0]);
+  assert.deepEqual(franja(r), ['ana:win', 'kiriko:win', 'kiriko:win', 'kiriko:loss']);
+  assert.deepEqual(barra(r), [14 + 6 + 6 + 3, 7 + 4 + 4 + 1, 7 + 2 + 2 + 2, 0]);
+});
+
+test('una partida de PC y otra de consola en la misma lectura entran las dos', () => {
+  const r = crear(base(), C5());
+  assert.equal(leer(r, conUnaMas(), C6()), 2);
+  assert.deepEqual(franja(r), ['ana:win', 'kiriko:win']);
+});
+
+for (const [caso, antes] of [
+  ['de la temporada 14', () => consola([1, 1, 0, 246], 14)],
+  ['del Overwatch original', () => consola([2, 0, 2, 1190], 0)],
+  ['de la temporada 14 en 6v6', () => consola([4, 2, 2, 3000], 1466)],
+]) {
+  test(`cajón ${caso}: no suma, y al llegar a la actual fija su punto de partida`, () => {
+    const r = crear(base(), antes());
+    assert.deepEqual(barra(r), [13, 6, 7, 0]);
+    assert.deepEqual([leer(r, base(), C5()), franja(r), barra(r)], [0, [], [18, 9, 9, 0]]);
+    assert.deepEqual([leer(r, base(), C6()), franja(r)], [1, ['kiriko:win']]);
+  });
+}
+
+test('cajón antiguo que estrena número con los mismos totales: espera los nuevos', () => {
+  for (const vieja of [0, 14]) {
+    const r = crear(base(), consola([2, 0, 2, 1190], vieja));
+    leer(r, base(), consola([2, 0, 2, 1190], 26));
+    assert.deepEqual([barra(r), r.second.ignored.reason], [[13, 6, 7, 0], 'temporada']);
+    leer(r, base(), consola([1, 1, 0, 600]));
+    assert.deepEqual([barra(r), r.second.ignored], [[14, 7, 7, 0], null]);
+  }
+});
+
+test('partidas nuevas en un cajón antiguo no llegan a la franja', () => {
+  const r = crear(base(), consola([1, 1, 0, 246], 14));
+  assert.equal(leer(r, base(), consola([2, 2, 0, 900], 14)), 0);
+  assert.deepEqual(barra(r), [13, 6, 7, 0]);
+});
+
+test('temporada nueva desde PC: la consola deja de sumar hasta alcanzarla', () => {
+  const r = crear(base(), C5());
+  leer(r, conUnaMas(), C5());
+  assert.equal(leer(r, T27(), C5()), 2);
+  assert.deepEqual([franja(r), barra(r)], [['ana:win', 'kiriko:loss'], [2, 1, 1, 0]]);
+  assert.equal(leer(r, T27(), consola([1, 1, 0, 700], 27)), 0);
+  assert.deepEqual([franja(r), barra(r)], [['ana:win', 'kiriko:loss'], [3, 2, 1, 0]]);
+});
+
+test('temporada nueva desde consola: limpia la franja y entran sus primeras partidas', () => {
+  const r = crear(base(), C5());
+  leer(r, conUnaMas(), C5());
+  assert.equal(leer(r, conUnaMas(), consola([1, 0, 1, 700], 27)), 1);
+  assert.deepEqual([franja(r), barra(r), displayData(r).season], [['kiriko:loss'], [1, 0, 1, 0], 27]);
+});
+
+test('lectura vacía o número desconocido en un cajón no frena al otro', () => {
+  for (const [mala, motivo] of [[nada(), 'vacio'], [consola([9, 9, 0, 9000], 2671), 'especial']]) {
+    const r = crear(base(), C5());
+    assert.equal(leer(r, conUnaMas(), mala), 1);
+    assert.deepEqual([barra(r), r.second.ignored.reason, r.ignored], [[19, 10, 9, 0], motivo, null]);
+    assert.equal(leer(r, conUnaMas(), C6()), 1);
+  }
+});
+
+test('registrada a mano: si el cajón que entra ya la trae, no se suma dos veces', () => {
+  const r = crear(base(), consola([1, 1, 0, 246], 14));
+  const manual = (result, at) => ({ id: result, hero: 'kiriko', result, source: 'manual', pending: true, at });
+  r.matches.push(manual('win', '2026-01-01T00:00:00.000Z'), manual('loss', '2099-01-01T00:00:00.000Z'));
+  leer(r, base(), C5());
+  assert.deepEqual(r.matches.map((m) => m.pending), [false, true]); // la segunda es posterior a lo publicado
+  assert.deepEqual([franja(r), barra(r)], [['kiriko:win', 'kiriko:loss'], [19, 9, 10, 0]]);
+});
+
+test('rango: el de la última partida detectada, y el del otro cajón si ahí no hay', () => {
+  const r = crear(base(), C5());
+  const rango = () => displayData(r).rank.division;
+  assert.equal(rango(), 'gold'); // sin partidas: el cajón con más
+  leer(r, base(), C6());
+  assert.equal(rango(), 'diamond');
+  leer(r, conUnaMas(), C6());
+  assert.equal(rango(), 'gold');
+  r.liveRole = { role: 'tank' };
+  assert.equal(rango(), 'silver'); // PC no tiene rango de tanque
+  assert.equal(displayData(crear(vacia(), C5())).rank.division, 'diamond');
+  const viejo = crear(base(), consola([1, 1, 0, 246], 14));
+  viejo.liveRole = { role: 'tank' };
+  assert.equal(displayData(viejo).rank, null); // el rango de otra temporada no se muestra
+});
+
+test('activar de nuevo con el mismo BattleTag conserva franja, totales, enlace y ajustes', () => {
+  const quien = { userId: 'reactiva', player: { id: 'Misma-1' } };
+  const a = createOverlay({ ...quien, role: 'tank', lang: 'en', snapshots: { pc: base(), console: C5() } });
+  leer(a, conUnaMas(), C5());
+  Object.assign(a, { autoRole: false, readerMode: false });
+  const b = createOverlay({ ...quien, player: { id: 'misma-1' }, role: null, lang: 'es', snapshots: { pc: conUnaMas(), console: C6() } });
+  assert.deepEqual([franja(b), barra(b)], [['ana:win', 'kiriko:win'], [20, 11, 9, 0]]);
+  assert.deepEqual([b.token, b.lang, b.role, b.autoRole], [a.token, 'en', a.role, false]);
+  // Una lectura vacía al reactivar tampoco borra nada.
+  const c = createOverlay({ ...quien, snapshots: { pc: vacia(), console: nada() } });
+  assert.deepEqual([franja(c), barra(c)], [['ana:win', 'kiriko:win'], [20, 11, 9, 0]]);
+  const d = createOverlay({ ...quien, player: { id: 'Otra-2' }, snapshots: { pc: base(), console: nada() } });
+  assert.deepEqual([franja(d), barra(d), d.token], [[], [13, 6, 7, 0], a.token]);
+});
+
+test('/overlay activar ya no pregunta la plataforma', () => {
+  const activar = require('../src/commands/overlay').data.toJSON().options.find((o) => o.name === 'activar');
+  assert.deepEqual(activar.options.map((o) => o.name), ['rol']);
+});
+
 // ---- Consulta y cadencia ----
 
 test('una sola consulta por persona y la revisión cada 10 minutos descarga siempre', async (t) => {
@@ -296,7 +450,7 @@ test('una sola consulta por persona y la revisión cada 10 minutos descarga siem
     now += 700; // lo que demora la fuente: con caché de 10 min se saltaba una de cada dos
     return Response.json(String(url).includes('/heroes') ? [{ key: 'ana', role: 'support' }] : perfil(PC_Y_CONSOLA));
   });
-  const record = createOverlay({ userId: 'owner-1', player: { id: 'Nombre-1234', label: 'Nombre#1234' }, snapshot: base() });
+  const record = createOverlay({ userId: 'owner-1', player: { id: 'Nombre-1234', label: 'Nombre#1234' }, snapshots: { pc: base() } });
   const inicio = now;
   for (let i = 0; i < 6; i++) {
     now = Math.max(now, inicio + i * 10 * 60 * 1000);
@@ -310,7 +464,7 @@ test('si la lista de héroes falla, el historial se actualiza igual', async (t) 
   t.mock.method(Date, 'now', () => Date.parse('2027-02-01T00:00:00Z'));
   t.mock.method(globalThis, 'fetch', async (url) => (String(url).includes('/heroes')
     ? new Response('{}', { status: 503 }) : Response.json(perfil(PC_Y_CONSOLA))));
-  const record = createOverlay({ userId: 'owner-1', player: { id: 'Otra-1234', label: 'Otra#1234' }, snapshot: vacia() });
+  const record = createOverlay({ userId: 'owner-1', player: { id: 'Otra-1234', label: 'Otra#1234' }, snapshots: { pc: vacia() } });
   const result = await refreshOverlay(record);
   assert.equal(result.error, undefined);
   assert.deepEqual(barra(record), [12, 6, 6, 0]);
@@ -321,8 +475,7 @@ test('si la lista de héroes falla, el historial se actualiza igual', async (t) 
 const estado = (r) => statusLines(r, { dva: { name: 'D.Va' }, lucio: { name: 'Lúcio' } }).join('\n');
 
 test('estado: dice cuándo actualizó Blizzard, qué falta y avisa de la cola 6v6', () => {
-  const s = snapshotFrom(perfil(PC_Y_CONSOLA), 'pc');
-  const texto = estado(nuevo(s));
+  const texto = estado(creado(PC_Y_CONSOLA));
   const epoch = perfil(PC_Y_CONSOLA).summary.last_updated_at;
   assert.match(texto, new RegExp(`<t:${epoch}:f>`));
   assert.match(texto, /falta que Blizzard/);
@@ -334,21 +487,31 @@ test('estado: dice cuándo actualizó Blizzard, qué falta y avisa de la cola 6v
 test('estado: con 6v6 publicado muestra el desglose en vez del aviso', () => {
   const r = nuevo(base());
   aplicar(r, SEIS());
-  assert.match(estado(r), /5v5 \(6G · 7P\) y 6v6 por rol \(3G · 2P\)/);
+  assert.match(estado(r), /PC 5v5 \(6G · 7P\) \+ PC 6v6 por rol \(3G · 2P\)/);
   assert.doesNotMatch(estado(r), /quien no la muestra/);
 });
 
-test('estado: las partidas del otro cajón se muestran, no se descartan en silencio', () => {
-  const texto = estado(nuevo(snapshotFrom(perfil(PC_Y_CONSOLA), 'pc')));
-  assert.match(texto, /2 competitivas en consola \(0G · 2P: D\.Va, Lúcio\)/);
-  assert.match(texto, /no se suman/);
-  assert.doesNotMatch(estado(nuevo(base())), /en consola/);
-  assert.match(estado(nuevo(snapshotFrom(perfil(REPARTIDA), 'pc'))), /1 competitiva en consola .*de la temporada 14\..*no se suma\./);
+test('estado: las partidas que no se suman se muestran con su motivo', () => {
+  const dos = estado(creado(PC_Y_CONSOLA));
+  assert.match(dos, /Tu barra suma: PC 5v5 \(6G · 6P\)\./);
+  assert.match(dos, /No se suman 2 competitivas de consola \(0G · 2P: D\.Va, Lúcio\).*juego original/);
+  assert.doesNotMatch(estado(nuevo(base())), /consola/);
+  assert.match(estado(creado(REPARTIDA)), /No se suma 1 competitiva de consola .*es de la temporada 14\./);
+  assert.match(estado(crear(base(), en('console', 2671, [5, 3, 2, 4000]))), /no conoce su número de temporada \(2671\)/);
+});
+
+test('estado: desglosa PC y consola, y avisa en qué cajón falló la lectura', () => {
+  const r = crear(base(), consola([5, 3, 2, 4000], 2666));
+  assert.match(estado(r), /Tu barra suma: PC 5v5 \(6G · 7P\) \+ consola 6v6 por rol \(3G · 2P\)\./);
+  assert.match(estado(r), /En consola, Blizzard muestra ahora solo la 6v6/);
+  leer(r, base(), en('console', 2671, [9, 9, 0, 9000]));
+  assert.match(estado(r), /⚠️ consola: desde .*no conoce/);
+  assert.ok(estado(r).length < 2000);
 });
 
 test('estado: explica las lecturas ignoradas, los errores y la fecha desconocida', () => {
   const r = nuevo(base());
-  applySnapshot(r, vacia());
+  applySnapshot(r, { pc: vacia() });
   assert.match(estado(r), /sin competitivas/);
   r.ignored = null;
   r.snapshot.publishedAt = null;

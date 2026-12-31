@@ -51,7 +51,7 @@ mencionar (nunca `@everyone`) y qué categorías recibir.
 - `/comparar`: compara dos jugadores (rango, victorias, KDA, héroe más usado).
 - `/configurar` (administradores): canal de avisos, rol a mencionar y categorías (parches, tienda, noticias) por servidor.
 - `/idioma` (administradores): idioma del bot por servidor (español latino o inglés), incluidos parches y noticias oficiales.
-- `/overlay`: widget para OBS con rango, barra de temporada y últimas 10 partidas detectadas o registradas a mano. Es por invitación: la dueña (`OVERLAY_OWNER_ID`) autoriza con `/overlay acceso permitir` y puede quitar el acceso con `/overlay acceso quitar`, lo que borra el overlay y revoca el enlace. Requiere BattleTag vinculado y perfil público; cada enlace lleva un token revocable con `/overlay revocar`.
+- `/overlay`: widget para OBS con rango, barra de temporada y últimas 10 partidas detectadas o registradas a mano. Es por invitación: la dueña (`OVERLAY_OWNER_ID`) autoriza con `/overlay acceso permitir` y puede quitar el acceso con `/overlay acceso quitar`, lo que borra el overlay y revoca el enlace. Requiere BattleTag vinculado y perfil público; cada enlace lleva un token revocable con `/overlay revocar`. Suma PC y consola, 5v5 y 6v6 por rol, siempre que sean de la temporada actual (la más alta que muestre el perfil); no pregunta plataforma. Reactivarlo con el mismo BattleTag conserva la franja y los totales.
 
 Los datos de héroes, mapas y perfiles vienen de la
 [API OverFast](https://overfast-api.tekrop.fr), con caché y límite de

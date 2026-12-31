@@ -4,7 +4,7 @@ const { getLinkedPlayer, getLang } = require('../state');
 const {
   createOverlay,
   deleteOverlay,
-  fetchSnapshot,
+  fetchSnapshots,
   getOverlay,
   addManualMatch,
   undoLastMatch,
@@ -13,6 +13,8 @@ const {
   setLangOverlay,
   rotateToken,
   displayData,
+  totalsOf,
+  boxesOf,
   heroesByKey,
   overlayUrl,
   isOwner,
@@ -117,7 +119,12 @@ const ignoredReason = {
 // la hora local de quien lee.
 function statusLines(record, heroes = {}) {
   const d = displayData(record, heroes);
-  const { publishedAt, other } = record.snapshot || {};
+  const boxes = boxesOf(record);
+  const totals = totalsOf(record).filter((t) => t.snapshot.general?.played > 0);
+  const counted = totals.filter((t) => t.counts)
+    .sort((a, b) => (a.platform === b.platform ? (a.snapshot.mode === '6v6') - (b.snapshot.mode === '6v6') : 0));
+  const publishedAt = boxes.map(({ state }) => state.snapshot?.publishedAt).filter(Boolean).sort().at(-1);
+  const place = (platform) => (platform === 'console' ? 'consola' : 'PC');
   const epoch = (iso) => Math.floor(Date.parse(iso) / 1000);
   const lines = [
     `**${d.username}** · ${d.rank ? d.rank.label : 'Sin rango'} ${d.roleLabel}`,
@@ -126,26 +133,36 @@ function statusLines(record, heroes = {}) {
   ];
   if (record.lastError) {
     lines.push(`⚠️ Última lectura falló (${record.lastError}); el widget sigue mostrando el último dato conocido.`);
-  } else if (record.ignored) {
-    lines.push(`⚠️ Desde <t:${epoch(record.ignored.since)}:f> ${ignoredReason[record.ignored.reason]}. El widget sigue mostrando el último dato bueno.`);
+  } else {
+    for (const { platform, state } of boxes) {
+      // Un cajón que igual no se suma no preocupa a nadie si llega vacío.
+      if (!state.ignored || (state.ignored.reason === 'vacio' && !totals.some((t) => t.counts && t.platform === platform))) continue;
+      lines.push(`⚠️ ${place(platform)}: desde <t:${epoch(state.ignored.since)}:f> ${ignoredReason[state.ignored.reason]}. Athena conserva su último dato bueno.`);
+    }
   }
   lines.push(publishedAt
     ? `🕒 Blizzard actualizó tu perfil el <t:${epoch(publishedAt)}:f> (<t:${epoch(publishedAt)}:R>). Si jugaste después, falta que Blizzard publique esas partidas; Athena las suma sola cuando aparezcan.`
     : '🕒 Blizzard no informa cuándo actualizó tu perfil. Si falta una partida, puede que todavía no la publique.');
-  const totals = [record.snapshot, record.parked?.snapshot].filter(Boolean);
-  const six = totals.find((s) => s.mode === '6v6');
-  if (six) {
-    const five = totals.find((s) => s.mode !== '6v6');
-    const text = (s) => `(${s.general.won}G · ${s.general.lost}P)`;
-    lines.push(five
-      ? `ℹ️ Tu barra suma 5v5 ${text(five)} y 6v6 por rol ${text(six)}.`
-      : `ℹ️ Tu perfil muestra ahora solo la 6v6 por rol ${text(six)}. El 5v5 se sumará cuando Blizzard vuelva a mostrarlo.`);
-  } else {
+  if (counted.length) {
+    const parts = counted.map(({ platform, snapshot: s }) => `${place(platform)} ${s.mode === '6v6' ? '6v6 por rol' : '5v5'} (${s.general.won}G · ${s.general.lost}P)`);
+    lines.push(`ℹ️ Tu barra suma: ${parts.join(' + ')}.`);
+  }
+  if (!counted.some((t) => t.snapshot.mode === '6v6')) {
     lines.push('ℹ️ La 6v6 por rol también cuenta, si Blizzard la publica en tu perfil. Si la jugaste y no aparece aquí, es Blizzard quien no la muestra: Athena no la descarta.');
   }
-  if (other) {
-    const names = other.heroes.map((key) => heroes[key]?.name || key).slice(0, 5).join(', ');
-    lines.push(`ℹ️ Tu perfil guarda además ${other.played} competitiva${other.played === 1 ? '' : 's'} en ${other.platform === 'console' ? 'consola' : 'PC'} (${other.won}G · ${other.lost}P${names ? `: ${names}` : ''})${other.season ? `, de la temporada ${other.season}` : ''}. Tu overlay cuenta solo ${other.platform === 'console' ? 'PC' : 'consola'}, así que no se ${other.played === 1 ? 'suma' : 'suman'}.`);
+  for (const { platform, state } of boxes) {
+    const only6v6 = state.snapshot?.mode === '6v6' && !state.parked
+      && counted.some((t) => t.snapshot === state.snapshot);
+    if (only6v6) lines.push(`ℹ️ En ${place(platform)}, Blizzard muestra ahora solo la 6v6 por rol. Si también jugaste 5v5, se sumará cuando vuelva a mostrarlo.`);
+  }
+  for (const { platform, snapshot: s } of totals.filter((t) => !t.counts)) {
+    const one = s.general.played === 1;
+    const names = Object.keys(s.heroes || {}).filter((key) => s.heroes[key].played > 0)
+      .map((key) => heroes[key]?.name || key).slice(0, 5).join(', ');
+    const why = s.season ? `${one ? 'es' : 'son'} de la temporada ${s.season}`
+      : s.oddSeason ? `Athena no conoce su número de temporada (${s.oddSeason})`
+        : 'Blizzard no indica su temporada de Overwatch 2, como pasa con las del juego original';
+    lines.push(`ℹ️ No se ${one ? 'suma' : 'suman'} ${s.general.played} competitiva${one ? '' : 's'} de ${place(platform)} (${s.general.won}G · ${s.general.lost}P${names ? `: ${names}` : ''}): ${why}.`);
   }
   return lines;
 }
@@ -215,9 +232,7 @@ module.exports = {
     .addSubcommand((s) => s
       .setName('activar')
       .setDescription('Activa tu overlay usando tu BattleTag vinculado')
-      .addStringOption((o) => o.setName('rol').setDescription('Rol inicial del emblema').addChoices(...roleChoices))
-      .addStringOption((o) => o.setName('plataforma').setDescription('Plataforma del rango (por defecto PC)')
-        .addChoices({ name: 'PC', value: 'pc' }, { name: 'Consola', value: 'console' })))
+      .addStringOption((o) => o.setName('rol').setDescription('Rol inicial del emblema').addChoices(...roleChoices)))
     .addSubcommand((s) => s
       .setName('idioma')
       .setDescription('Cambia el idioma del overlay (español o inglés)')
@@ -367,15 +382,13 @@ module.exports = {
       }
       await interaction.deferReply({ ephemeral: true });
       try {
-        const platform = interaction.options.getString('plataforma') || 'pc';
-        const snapshot = await fetchSnapshot(player.id, platform);
+        const snapshots = await fetchSnapshots(player.id);
         const created = createOverlay({
           userId,
           player,
-          platform,
-          role: interaction.options.getString('rol') || 'support',
+          role: interaction.options.getString('rol'),
           lang: interaction.options.getString('idioma') || (interaction.guildId ? getLang(interaction.guildId) : 'es'),
-          snapshot,
+          snapshots,
         });
         const dmContent = activationGuide(player.label, overlayUrl(created));
         const sent = await sendSensitive(interaction, dmContent);
