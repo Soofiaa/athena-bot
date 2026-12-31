@@ -491,13 +491,12 @@ test('estado: con 6v6 publicado muestra el desglose en vez del aviso', () => {
   assert.doesNotMatch(estado(r), /quien no la muestra/);
 });
 
-test('estado: las partidas que no se suman se muestran con su motivo', () => {
+test('estado: las partidas antiguas no se mencionan', () => {
   const dos = estado(creado(PC_Y_CONSOLA));
   assert.match(dos, /Tu barra suma: PC 5v5 \(6G · 6P\)\./);
-  assert.match(dos, /No se suman 2 competitivas de consola \(0G · 2P: D\.Va, Lúcio\).*juego original/);
-  assert.doesNotMatch(estado(nuevo(base())), /consola/);
-  assert.match(estado(creado(REPARTIDA)), /No se suma 1 competitiva de consola .*es de la temporada 14\./);
-  assert.match(estado(crear(base(), en('console', 2671, [5, 3, 2, 4000]))), /no conoce su número de temporada \(2671\)/);
+  assert.doesNotMatch(dos, /No se suman/);
+  assert.doesNotMatch(estado(creado(REPARTIDA)), /No se suma/);
+  assert.doesNotMatch(estado(crear(base(), en('console', 2671, [5, 3, 2, 4000]))), /No se suman/);
 });
 
 test('estado: desglosa PC y consola, y avisa en qué cajón falló la lectura', () => {
