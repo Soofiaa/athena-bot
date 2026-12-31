@@ -1,0 +1,179 @@
+{
+ "summary": {
+  "username": "JugadorB",
+  "competitive": {
+   "pc": {
+    "season": 26,
+    "tank": {
+     "division": "silver",
+     "tier": 5,
+     "rank_icon": "https://example.com/rango.png"
+    },
+    "damage": {
+     "division": "bronze",
+     "tier": 1,
+     "rank_icon": "https://example.com/rango.png"
+    },
+    "support": null,
+    "open": null
+   },
+   "console": {
+    "season": 14,
+    "tank": null,
+    "damage": null,
+    "support": null,
+    "open": null
+   }
+  },
+  "last_updated_at": 1798409073
+ },
+ "stats": {
+  "pc": {
+   "quickplay": null,
+   "competitive": {
+    "career_stats": {
+     "all-heroes": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 3330 },
+        { "key": "games_played", "value": 4 },
+        { "key": "games_won", "value": 2 },
+        { "key": "games_lost", "value": 2 }
+       ]
+      }
+     ],
+     "dva": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 1238 },
+        { "key": "games_played", "value": 2 },
+        { "key": "games_lost", "value": 2 }
+       ]
+      }
+     ],
+     "mercy": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 441 },
+        { "key": "games_played", "value": 1 },
+        { "key": "games_won", "value": 1 },
+        { "key": "games_won", "value": 1 },
+        { "key": "games_won", "value": 1 },
+        { "key": "games_lost", "value": 0 }
+       ]
+      }
+     ],
+     "orisa": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 438 },
+        { "key": "games_played", "value": 0 },
+        { "key": "games_lost", "value": 0 }
+       ]
+      }
+     ],
+     "reinhardt": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 477 },
+        { "key": "games_played", "value": 0 },
+        { "key": "games_won", "value": 0 },
+        { "key": "games_won", "value": 0 },
+        { "key": "games_won", "value": 0 },
+        { "key": "games_lost", "value": 0 }
+       ]
+      }
+     ],
+     "sigma": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 73 },
+        { "key": "games_played", "value": 0 },
+        { "key": "games_won", "value": 0 },
+        { "key": "games_won", "value": 0 },
+        { "key": "games_won", "value": 0 },
+        { "key": "games_lost", "value": 0 }
+       ]
+      }
+     ],
+     "sombra": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 239 },
+        { "key": "games_played", "value": 0 },
+        { "key": "games_won", "value": 0 },
+        { "key": "games_won", "value": 0 },
+        { "key": "games_won", "value": 0 },
+        { "key": "games_lost", "value": 0 }
+       ]
+      }
+     ],
+     "winston": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 425 },
+        { "key": "games_played", "value": 0 },
+        { "key": "games_won", "value": 0 },
+        { "key": "games_won", "value": 0 },
+        { "key": "games_won", "value": 0 },
+        { "key": "games_lost", "value": 0 }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "console": {
+   "quickplay": null,
+   "competitive": {
+    "career_stats": {
+     "all-heroes": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 246 },
+        { "key": "games_played", "value": 1 },
+        { "key": "games_won", "value": 1 },
+        { "key": "games_lost", "value": 0 }
+       ]
+      }
+     ],
+     "dva": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 37 },
+        { "key": "games_played", "value": 0 },
+        { "key": "games_won", "value": 0 },
+        { "key": "games_won", "value": 0 },
+        { "key": "games_won", "value": 0 },
+        { "key": "games_lost", "value": 0 }
+       ]
+      }
+     ],
+     "tracer": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 209 },
+        { "key": "games_played", "value": 1 },
+        { "key": "games_won", "value": 1 },
+        { "key": "games_won", "value": 1 },
+        { "key": "games_won", "value": 1 },
+        { "key": "games_lost", "value": 0 }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ }
+}

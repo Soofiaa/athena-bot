@@ -1,0 +1,209 @@
+{
+ "summary": {
+  "username": "JugadoraA",
+  "competitive": {
+   "pc": {
+    "season": 26,
+    "tank": {
+     "division": "platinum",
+     "tier": 1,
+     "rank_icon": "https://example.com/rango.png"
+    },
+    "damage": null,
+    "support": {
+     "division": "emerald",
+     "tier": 3,
+     "rank_icon": "https://example.com/rango.png"
+    },
+    "open": null
+   },
+   "console": null
+  },
+  "last_updated_at": 1798408373
+ },
+ "stats": {
+  "pc": {
+   "quickplay": null,
+   "competitive": {
+    "career_stats": {
+     "all-heroes": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 8947 },
+        { "key": "games_played", "value": 12 },
+        { "key": "games_won", "value": 6 },
+        { "key": "games_lost", "value": 6 }
+       ]
+      }
+     ],
+     "ana": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 1658 },
+        { "key": "games_played", "value": 2 },
+        { "key": "games_won", "value": 1 },
+        { "key": "games_won", "value": 1 },
+        { "key": "games_won", "value": 1 },
+        { "key": "games_lost", "value": 2 }
+       ]
+      }
+     ],
+     "baptiste": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 170 },
+        { "key": "games_played", "value": 0 },
+        { "key": "games_won", "value": 0 },
+        { "key": "games_won", "value": 0 },
+        { "key": "games_won", "value": 0 },
+        { "key": "games_lost", "value": 0 }
+       ]
+      }
+     ],
+     "doctrine": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 453 },
+        { "key": "games_played", "value": 1 },
+        { "key": "games_lost", "value": 1 }
+       ]
+      }
+     ],
+     "juno": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 285 },
+        { "key": "games_played", "value": 0 },
+        { "key": "games_lost", "value": 0 }
+       ]
+      }
+     ],
+     "kiriko": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 2616 },
+        { "key": "games_played", "value": 3 },
+        { "key": "games_won", "value": 1 },
+        { "key": "games_won", "value": 1 },
+        { "key": "games_won", "value": 1 },
+        { "key": "games_lost", "value": 2 }
+       ]
+      }
+     ],
+     "lifeweaver": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 393 },
+        { "key": "games_played", "value": 1 },
+        { "key": "games_won", "value": 0 },
+        { "key": "games_won", "value": 0 },
+        { "key": "games_won", "value": 0 },
+        { "key": "games_lost", "value": 0 }
+       ]
+      }
+     ],
+     "mercy": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 2119 },
+        { "key": "games_played", "value": 3 },
+        { "key": "games_won", "value": 2 },
+        { "key": "games_won", "value": 2 },
+        { "key": "games_won", "value": 2 },
+        { "key": "games_lost", "value": 0 }
+       ]
+      }
+     ],
+     "mizuki": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 417 },
+        { "key": "games_played", "value": 0 },
+        { "key": "games_lost", "value": 0 }
+       ]
+      }
+     ],
+     "sombra": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 796 },
+        { "key": "games_played", "value": 1 },
+        { "key": "games_won", "value": 1 },
+        { "key": "games_won", "value": 1 },
+        { "key": "games_won", "value": 1 },
+        { "key": "games_lost", "value": 0 }
+       ]
+      }
+     ],
+     "zenyatta": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 41 },
+        { "key": "games_played", "value": 0 },
+        { "key": "games_lost", "value": 0 }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "console": {
+   "quickplay": null,
+   "competitive": {
+    "career_stats": {
+     "all-heroes": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 1190 },
+        { "key": "games_played", "value": 2 },
+        { "key": "games_lost", "value": 2 }
+       ]
+      }
+     ],
+     "brigitte": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 34 },
+        { "key": "games_played", "value": 0 },
+        { "key": "games_lost", "value": 0 }
+       ]
+      }
+     ],
+     "dva": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 914 },
+        { "key": "games_played", "value": 1 },
+        { "key": "games_lost", "value": 1 }
+       ]
+      }
+     ],
+     "lucio": [
+      {
+       "category": "game",
+       "stats": [
+        { "key": "time_played", "value": 242 },
+        { "key": "games_played", "value": 1 },
+        { "key": "games_lost", "value": 1 }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ }
+}

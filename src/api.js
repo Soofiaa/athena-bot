@@ -74,7 +74,9 @@ const getHeroStats = (gamemode) =>
   getJson(`/heroes/stats?platform=pc&gamemode=${gamemode}&region=europe`);
 
 // ---- Jugadores ----
-const PLAYER_TTL = 10 * 60 * 1000;
+// Menos que los 10 minutos entre revisiones del overlay: con la misma duración,
+// la copia aún no vencía al llegar la revisión siguiente y se saltaba una de cada dos.
+const PLAYER_TTL = 9 * 60 * 1000;
 
 // Convierte "Nombre#1234" en el ID que usa la API ("Nombre-1234").
 // Sin etiqueta, busca por nombre: si hay un único resultado lo usa; si no, pide la etiqueta.
@@ -101,6 +103,9 @@ const getPlayerStats = (id, gamemode) =>
   getJson(`/players/${encodeURIComponent(id)}/stats/summary?gamemode=${gamemode}`, PLAYER_TTL);
 const getPlayerCareerStats = (id, gamemode) =>
   getJson(`/players/${encodeURIComponent(id)}/stats?gamemode=${gamemode}`, PLAYER_TTL);
+// Resumen y competitivo de todas las plataformas en una sola respuesta: temporada
+// y totales salen siempre de la misma versión del perfil.
+const getPlayerCompetitive = (id) => getJson(`/players/${encodeURIComponent(id)}?gamemode=competitive`, PLAYER_TTL);
 
 // Quita acentos, mayúsculas y símbolos para comparar nombres ("Lúcio" == "lucio")
 function normalize(s) {
@@ -137,6 +142,7 @@ module.exports = {
   getPlayerSummary,
   getPlayerStats,
   getPlayerCareerStats,
+  getPlayerCompetitive,
   findByName,
   suggest,
   normalize,
