@@ -131,6 +131,10 @@ function statusLines(record, heroes = {}) {
     `Temporada ${d.season ?? '—'}: ${d.seasonTotals.won}G · ${d.seasonTotals.draws}E · ${d.seasonTotals.lost}P${d.seasonTotals.winrate == null ? '' : ` · ${d.seasonTotals.winrate}%`}`,
     `Últimas 10 registradas: ${d.last10.length}/10`,
   ];
+  if (d.last10.length) {
+    const mark = { win: '🟩 ganada', loss: '🟥 perdida', draw: '⬜ empate' };
+    lines.push(`Historial (más reciente primero): ${d.last10.map((m) => `${m.name} ${mark[m.result] || m.result}`).join(' · ')}`);
+  }
   if (record.lastError) {
     lines.push(`⚠️ Última lectura falló (${record.lastError}); el widget sigue mostrando el último dato conocido.`);
   } else {
