@@ -218,16 +218,62 @@ test('temporada anterior a la guardada: lectura vieja, no borra ni inventa', () 
   assert.deepEqual(franja(r), ['mercy:draw']);
 });
 
-test('real: número de temporada fuera de rango (2666) no borra ni mezcla', () => {
-  const especial = snapshotFrom(perfil(SIN_COMPETITIVAS), 'console', ROLES);
-  assert.deepEqual([especial.season, especial.oddSeason, especial.general.played], [null, 2666, 64]);
+// 6v6 por rol: al jugarla, el perfil pasa a un total aparte y su temporada
+// deja de decir 26 y dice 2666. Al volver a 5v5 regresa el total normal.
+const seisV = (total, heroes) => foto(2666, total, heroes);
+const SEIS = () => seisV([5, 3, 2, 4000], { ana: [5, 3, 2, 4000] });
+const SEIS_MAS = () => seisV([6, 4, 2, 4700], { ana: [5, 3, 2, 4000], kiriko: [1, 1, 0, 700] });
+
+test('real: 2666 es la temporada 26 en 6v6 por rol', () => {
+  const s = snapshotFrom(perfil(SIN_COMPETITIVAS), 'console', ROLES);
+  assert.deepEqual([s.season, s.mode, s.oddSeason, s.general.played], [26, '6v6', null, 64]);
+});
+
+test('6v6: la primera lectura suma a la barra sin inventar partidas en la franja', () => {
   const r = nuevo(base());
-  assert.deepEqual(aplicar(r, especial), [0]);
+  assert.deepEqual(aplicar(r, SEIS()), [0]);
+  assert.deepEqual([franja(r), barra(r), displayData(r).season, r.ignored], [['mercy:draw'], [18, 9, 9, 0], 26, null]);
+});
+
+test('6v6: las siguientes entran, y alternar con 5v5 no pierde ni duplica', () => {
+  const r = nuevo(base());
+  assert.deepEqual(aplicar(r, SEIS(), SEIS_MAS(), conUnaMas(), SEIS_MAS(), conUnaMas()), [0, 1, 1, 0, 0]);
+  assert.deepEqual(franja(r), ['mercy:draw', 'kiriko:win', 'ana:win']);
+  assert.deepEqual(barra(r), [20, 11, 9, 0]);
+});
+
+test('6v6: activado mientras el perfil muestra esa cola, el 5v5 se suma al aparecer', () => {
+  const r = nuevo(SEIS());
+  assert.deepEqual(aplicar(r, base(), conUnaMas()), [0, 1]);
+  assert.deepEqual(barra(r), [19, 10, 9, 0]);
+});
+
+test('6v6: si cambia el número pero no los totales, espera', () => {
+  const r = nuevo(base());
+  assert.deepEqual(aplicar(r, seisV([13, 6, 7, 9000], HEROES)), [0]);
+  assert.deepEqual([barra(r), r.ignored.reason], [[13, 6, 7, 0], 'temporada']);
+});
+
+test('6v6: perfil vacío, total que baja y temporada nula siguen protegidos', () => {
+  const r = nuevo(base());
+  const nula = SEIS_MAS();
+  nula.season = null;
+  nula.mode = null;
+  assert.deepEqual(aplicar(r, SEIS(), vacia(), seisV([4, 2, 2, 3500], { ana: [4, 2, 2, 3500] }), SEIS(), nula, SEIS_MAS()), [0, 0, 0, 0, 1, 0]);
+  assert.deepEqual(barra(r), [19, 10, 9, 0]);
+});
+
+test('6v6: la temporada nueva borra los dos totales y conserva sus primeras partidas', () => {
+  const r = nuevo(base());
+  aplicar(r, SEIS(), T27());
+  assert.deepEqual([franja(r), barra(r)], [['ana:win', 'kiriko:loss'], [2, 1, 1, 0]]);
+});
+
+test('número de temporada desconocido: no borra ni mezcla', () => {
+  const r = nuevo(base());
+  assert.deepEqual(aplicar(r, foto(2671, [64, 38, 26, 39650])), [0]);
   assert.deepEqual([franja(r), barra(r), r.ignored.reason], [['mercy:draw'], [13, 6, 7, 0], 'especial']);
   assert.deepEqual(aplicar(r, conUnaMas()), [1]);
-  // Activado con ese número: sigue contando, y al volver uno normal no inventa
-  const r2 = nuevo(especial);
-  assert.deepEqual(aplicar(r2, base(), conUnaMas()), [0, 1]);
 });
 
 test('manual pendiente: una lectura ignorada no la toca y la buena la confirma sin duplicar', () => {
@@ -280,8 +326,16 @@ test('estado: dice cuándo actualizó Blizzard, qué falta y avisa de la cola 6v
   const epoch = perfil(PC_Y_CONSOLA).summary.last_updated_at;
   assert.match(texto, new RegExp(`<t:${epoch}:f>`));
   assert.match(texto, /falta que Blizzard/);
-  assert.match(texto, /6v6 por rol/);
+  assert.match(texto, /6v6 por rol también cuenta/);
+  assert.match(texto, /es Blizzard quien no la muestra/);
   assert.doesNotMatch(texto, /Datos al día/);
+});
+
+test('estado: con 6v6 publicado muestra el desglose en vez del aviso', () => {
+  const r = nuevo(base());
+  aplicar(r, SEIS());
+  assert.match(estado(r), /5v5 \(6G · 7P\) y 6v6 por rol \(3G · 2P\)/);
+  assert.doesNotMatch(estado(r), /quien no la muestra/);
 });
 
 test('estado: las partidas del otro cajón se muestran, no se descartan en silencio', () => {

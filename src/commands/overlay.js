@@ -110,7 +110,7 @@ function activationGuide(label, url) {
 const ignoredReason = {
   vacio: 'tu perfil llegó sin competitivas (¿quedó privado?)',
   temporada: 'el número de temporada y los totales de tu perfil no calzan todavía',
-  especial: 'tu perfil muestra una temporada especial, que no se mezcla con la normal',
+  especial: 'tu perfil muestra un número de temporada que Athena no conoce, y no se mezcla con la normal',
 };
 
 // Texto de /overlay estado. Las fechas van como <t:…>: Discord las muestra en
@@ -132,7 +132,17 @@ function statusLines(record, heroes = {}) {
   lines.push(publishedAt
     ? `🕒 Blizzard actualizó tu perfil el <t:${epoch(publishedAt)}:f> (<t:${epoch(publishedAt)}:R>). Si jugaste después, falta que Blizzard publique esas partidas; Athena las suma sola cuando aparezcan.`
     : '🕒 Blizzard no informa cuándo actualizó tu perfil. Si falta una partida, puede que todavía no la publique.');
-  lines.push('ℹ️ Las partidas de la cola 6v6 por rol podrían no aparecer en tu perfil de Blizzard, y entonces tampoco aquí.');
+  const totals = [record.snapshot, record.parked?.snapshot].filter(Boolean);
+  const six = totals.find((s) => s.mode === '6v6');
+  if (six) {
+    const five = totals.find((s) => s.mode !== '6v6');
+    const text = (s) => `(${s.general.won}G · ${s.general.lost}P)`;
+    lines.push(five
+      ? `ℹ️ Tu barra suma 5v5 ${text(five)} y 6v6 por rol ${text(six)}.`
+      : `ℹ️ Tu perfil muestra ahora solo la 6v6 por rol ${text(six)}. El 5v5 se sumará cuando Blizzard vuelva a mostrarlo.`);
+  } else {
+    lines.push('ℹ️ La 6v6 por rol también cuenta, si Blizzard la publica en tu perfil. Si la jugaste y no aparece aquí, es Blizzard quien no la muestra: Athena no la descarta.');
+  }
   if (other) {
     const names = other.heroes.map((key) => heroes[key]?.name || key).slice(0, 5).join(', ');
     lines.push(`ℹ️ Tu perfil guarda además ${other.played} competitiva${other.played === 1 ? '' : 's'} en ${other.platform === 'console' ? 'consola' : 'PC'} (${other.won}G · ${other.lost}P${names ? `: ${names}` : ''})${other.season ? `, de la temporada ${other.season}` : ''}. Tu overlay cuenta solo ${other.platform === 'console' ? 'PC' : 'consola'}, así que no se ${other.played === 1 ? 'suma' : 'suman'}.`);
