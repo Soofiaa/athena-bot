@@ -129,14 +129,8 @@ function statusLines(record, heroes = {}) {
   const place = (platform) => (platform === 'console' ? 'consola' : 'PC');
   const epoch = (iso) => Math.floor(Date.parse(iso) / 1000);
   const lines = [
-    `**${d.username}** · ${d.rank ? d.rank.label : 'Sin rango'} ${d.roleLabel}`,
-    `Temporada ${d.season ?? '—'}: ${d.seasonTotals.won}G · ${d.seasonTotals.draws}E · ${d.seasonTotals.lost}P${d.seasonTotals.winrate == null ? '' : ` · ${d.seasonTotals.winrate}%`}`,
-    `Últimas 10 registradas: ${d.last10.length}/10`,
+    `**${d.username}** · ${d.rank ? d.rank.label : 'Sin rango'} · ${d.roleLabel}`,
   ];
-  if (d.last10.length) {
-    const mark = { win: '🟩 ganada', loss: '🟥 perdida', draw: '⬜ empate' };
-    lines.push(`Historial (más reciente primero): ${d.last10.map((m) => `${m.name} ${mark[m.result] || m.result}`).join(' · ')}`);
-  }
   if (record.lastError) {
     lines.push(`⚠️ Última lectura falló (${record.lastError}); el widget sigue mostrando el último dato conocido.`);
   } else {
@@ -146,20 +140,31 @@ function statusLines(record, heroes = {}) {
       lines.push(`⚠️ ${place(platform)}: desde <t:${epoch(state.ignored.since)}:f> ${ignoredReason[state.ignored.reason]}. Athena conserva su último dato bueno.`);
     }
   }
-  lines.push(publishedAt
-    ? `🕒 Blizzard actualizó tu perfil el <t:${epoch(publishedAt)}:f> (<t:${epoch(publishedAt)}:R>). Si jugaste después, falta que Blizzard publique esas partidas; Athena las suma sola cuando aparezcan.`
-    : '🕒 Blizzard no informa cuándo actualizó tu perfil. Si falta una partida, puede que todavía no la publique.');
+  lines.push('', `**Temporada ${d.season ?? '—'}**`,
+    `${d.seasonTotals.won} ganadas · ${d.seasonTotals.draws} empates · ${d.seasonTotals.lost} perdidas${d.seasonTotals.winrate == null ? '' : ` · ${d.seasonTotals.winrate}%`}`);
   if (counted.length) {
     const parts = counted.map(({ platform, snapshot: s }) => `${place(platform)} ${s.mode === '6v6' ? '6v6 por rol' : '5v5'} (${s.general.won}G · ${s.general.lost}P)`);
-    lines.push(`ℹ️ Tu barra suma: ${parts.join(' + ')}.`);
+    lines.push(`Tu barra suma: ${parts.join(' + ')}.`);
   }
+  lines.push('', `**Últimas partidas** (${d.last10.length} de 10, más reciente primero)`);
+  if (d.last10.length) {
+    const mark = { win: '🟩', loss: '🟥', draw: '⬜' };
+    const word = { win: 'ganada', loss: 'perdida', draw: 'empate' };
+    for (const m of d.last10) lines.push(`${mark[m.result] || '⬜'} ${m.name} · ${word[m.result] || m.result}`);
+  } else {
+    lines.push('Todavía no hay partidas registradas en la franja.');
+  }
+  lines.push('', '**Actualización**');
+  lines.push(publishedAt
+    ? `Blizzard actualizó tu perfil el <t:${epoch(publishedAt)}:f> (<t:${epoch(publishedAt)}:R>). Si jugaste después, falta que Blizzard publique esas partidas; Athena las suma sola cuando aparezcan.`
+    : 'Blizzard no informa cuándo actualizó tu perfil. Si falta una partida, puede que todavía no la publique.');
   if (!counted.some((t) => t.snapshot.mode === '6v6')) {
-    lines.push('ℹ️ La 6v6 por rol también cuenta, si Blizzard la publica en tu perfil. Si la jugaste y no aparece aquí, es Blizzard quien no la muestra: Athena no la descarta.');
+    lines.push('La 6v6 por rol también cuenta, si Blizzard la publica en tu perfil. Si la jugaste y no aparece aquí, es Blizzard quien no la muestra: Athena no la descarta.');
   }
   for (const { platform, state } of boxes) {
     const only6v6 = state.snapshot?.mode === '6v6' && state.parked?.snapshot?.season !== state.snapshot.season
       && counted.some((t) => t.snapshot === state.snapshot);
-    if (only6v6) lines.push(`ℹ️ En ${place(platform)}, Blizzard muestra ahora solo la 6v6 por rol. Si también jugaste 5v5, se sumará cuando vuelva a mostrarlo.`);
+    if (only6v6) lines.push(`En ${place(platform)}, Blizzard muestra ahora solo la 6v6 por rol. Si también jugaste 5v5, se sumará cuando vuelva a mostrarlo.`);
   }
   return lines;
 }
