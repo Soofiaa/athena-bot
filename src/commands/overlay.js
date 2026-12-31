@@ -155,8 +155,12 @@ function statusLines(record, heroes = {}) {
     lines.push('Todavía no hay partidas registradas en la franja.');
   }
   lines.push('', '**Actualización**');
+  const chile = publishedAt ? new Intl.DateTimeFormat('es-CL', {
+    timeZone: 'America/Santiago', day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  }).format(new Date(publishedAt)).replace(',', '') : null;
   lines.push(publishedAt
-    ? `Blizzard actualizó tu perfil el <t:${epoch(publishedAt)}:f> (<t:${epoch(publishedAt)}:R>). Si jugaste después, falta que Blizzard publique esas partidas; Athena las suma sola cuando aparezcan.`
+    ? `Blizzard actualizó tu perfil el ${chile} hora de Chile (<t:${epoch(publishedAt)}:R>). Si jugaste después, falta que Blizzard publique esas partidas; Athena las suma sola cuando aparezcan.`
     : 'Blizzard no informa cuándo actualizó tu perfil. Si falta una partida, puede que todavía no la publique.');
   if (!counted.some((t) => t.snapshot.mode === '6v6')) {
     lines.push('La 6v6 por rol también cuenta, si Blizzard la publica en tu perfil. Si la jugaste y no aparece aquí, es Blizzard quien no la muestra: Athena no la descarta.');
