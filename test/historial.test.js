@@ -629,7 +629,8 @@ const estado = (r) => statusLines(r, { dva: { name: 'D.Va' }, lucio: { name: 'L�
 test('estado: dice cuándo actualizó Blizzard, qué falta y avisa de la cola 6v6', () => {
   const texto = estado(creado(PC_Y_CONSOLA));
   const epoch = perfil(PC_Y_CONSOLA).summary.last_updated_at;
-  assert.match(texto, new RegExp(`<t:${epoch}:f>`));
+  assert.match(texto, /hora de Chile/);
+  assert.match(texto, new RegExp(`<t:${epoch}:R>`));
   assert.match(texto, /falta que Blizzard/);
   assert.match(texto, /6v6 por rol también cuenta/);
   assert.match(texto, /es Blizzard quien no la muestra/);
