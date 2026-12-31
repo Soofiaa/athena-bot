@@ -860,6 +860,20 @@ setInterval(()=>{showSeason=!showSeason;
 </script></body></html>`;
 }
 
+function errorHtml(status, title, message) {
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>${status} · Athena</title><style>
+*{box-sizing:border-box}body{margin:0;background:#0A0F1E;color:#E8ECF6;font:16px/1.5 Inter,Arial,sans-serif}
+main{max-width:560px;margin:0 auto;padding:72px 24px;text-align:center}
+.code{font:700 72px/1 "Barlow Condensed",Arial,sans-serif;color:#F99E1A;letter-spacing:.04em}
+h1{font:700 36px/1.05 "Barlow Condensed",Arial,sans-serif;text-transform:uppercase;margin:12px 0}
+p{color:#A9B4D0}.btn{display:inline-block;margin-top:20px;padding:13px 26px;background:#F99E1A;color:#0A0F1E;
+font-weight:800;text-decoration:none;text-transform:uppercase;letter-spacing:.06em}
+</style></head><body><main><div class="code">${status}</div><h1>${title}</h1><p>${message}</p>
+<a class="btn" href="https://soofiaa.github.io/athena-bot/">Athena</a></main></body></html>`;
+}
+
 function startOverlayServer({ port = Number(process.env.OVERLAY_PORT || 8787), host = process.env.OVERLAY_HOST || '0.0.0.0', onFailure } = {}) {
   notifyFailure = onFailure || null;
   // Límite simple por IP: el widget pide datos cada 15 s, así que 120/min
@@ -896,8 +910,8 @@ function startOverlayServer({ port = Number(process.env.OVERLAY_PORT || 8787), h
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     if (rateLimited(req)) {
-      res.writeHead(429, { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '60' });
-      res.end('Demasiadas solicitudes');
+      res.writeHead(429, { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '60' });
+      res.end(errorHtml(429, 'Demasiadas solicitudes', 'Espera un minuto y vuelve a intentarlo. / Wait a minute and try again.'));
       return;
     }
     if (await handleAdmin(req, res, url)) return;
@@ -940,8 +954,8 @@ function startOverlayServer({ port = Number(process.env.OVERLAY_PORT || 8787), h
         || path.join(path.dirname(DATA_FILE), 'Athena-Lector-Setup.exe');
       fs.readFile(installer, (err, data) => {
         if (err) {
-          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-          res.end('Instalador no disponible todavía');
+          res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end(errorHtml(404, 'Instalador no disponible', 'El instalador del lector todavía no está disponible. Pide el enlace de nuevo en Discord con /overlay lector.'));
           return;
         }
         res.writeHead(200, {
@@ -984,14 +998,19 @@ function startOverlayServer({ port = Number(process.env.OVERLAY_PORT || 8787), h
       return;
     }
     if (!match || req.method !== 'GET') {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('No encontrado');
+      res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(errorHtml(404, 'No encontrado', 'Esta dirección no existe. / This address does not exist.'));
       return;
     }
     const record = findByToken(decodeURIComponent(match[1]));
     if (!record) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Enlace no válido o revocado');
+      if (match[2]) {
+        res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false }));
+        return;
+      }
+      res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(errorHtml(404, 'Enlace no válido o revocado', 'Este enlace de overlay ya no funciona. Pide uno nuevo en Discord con /overlay enlace. / This overlay link no longer works. Ask for a new one in Discord with /overlay link.'));
       return;
     }
     if (match[2]) {
