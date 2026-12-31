@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>404 · Athena</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0A0F1E">
+<link rel="icon" href="/athena-bot/assets/athena-logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/athena-bot/styles.css?v=6">
+</head>
+<body>
+<header><div class="wrap bar">
+<a class="brand" href="/athena-bot/" style="text-decoration:none;color:inherit"><img src="/athena-bot/assets/athena-logo.svg" width="48" height="48" alt="Athena"><span>Athena</span></a>
+<div class="lang" role="group" aria-label="Idioma">
+<button type="button" data-lang="es" aria-pressed="true">ES</button>
+<button type="button" data-lang="en" aria-pressed="false">EN</button>
+</div>
+</div></header>
+<main><section class="wrap final">
+<div class="eyebrow"><i></i><span>404</span></div>
+<h2 data-es="Esta página no existe" data-en="This page does not exist">Esta página no existe</h2>
+<p class="sub" data-es="El enlace puede estar mal escrito o la página se movió. Athena sigue en línea." data-en="The link may be mistyped or the page moved. Athena is still online.">El enlace puede estar mal escrito o la página se movió. Athena sigue en línea.</p>
+<div class="ctas">
+<a class="btn primary" href="/athena-bot/" data-es="Volver al inicio" data-en="Back to home">Volver al inicio</a>
+<a class="btn ghost" href="/athena-bot/manual.html" data-es="Manual de uso" data-en="User manual">Manual de uso</a>
+</div>
+</section></main>
+<footer><div class="wrap"><span>Athena</span><span><a href="/athena-bot/privacy.html">Privacidad</a> · <a href="/athena-bot/terms.html">Términos</a></span></div></footer>
+<script>
+const setLang=(l)=>{document.documentElement.lang=l;document.querySelectorAll('[data-es]').forEach(e=>e.textContent=e.dataset[l]);document.querySelectorAll('[data-lang]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lang===l)));};
+document.querySelectorAll('[data-lang]').forEach(b=>b.addEventListener('click',()=>setLang(b.dataset.lang)));
+if((navigator.language||'').toLowerCase().startsWith('en'))setLang('en');
+</script>
+</body>
+</html>
