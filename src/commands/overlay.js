@@ -155,15 +155,6 @@ function statusLines(record, heroes = {}) {
       && counted.some((t) => t.snapshot === state.snapshot);
     if (only6v6) lines.push(`ℹ️ En ${place(platform)}, Blizzard muestra ahora solo la 6v6 por rol. Si también jugaste 5v5, se sumará cuando vuelva a mostrarlo.`);
   }
-  for (const { platform, snapshot: s } of totals.filter((t) => !t.counts)) {
-    const one = s.general.played === 1;
-    const names = Object.keys(s.heroes || {}).filter((key) => s.heroes[key].played > 0)
-      .map((key) => heroes[key]?.name || key).slice(0, 5).join(', ');
-    const why = s.season ? `${one ? 'es' : 'son'} de la temporada ${s.season}`
-      : s.oddSeason ? `Athena no conoce su número de temporada (${s.oddSeason})`
-        : 'Blizzard no indica su temporada de Overwatch 2, como pasa con las del juego original';
-    lines.push(`ℹ️ No se ${one ? 'suma' : 'suman'} ${s.general.played} competitiva${one ? '' : 's'} de ${place(platform)} (${s.general.won}G · ${s.general.lost}P${names ? `: ${names}` : ''}): ${why}.`);
-  }
   return lines;
 }
 
